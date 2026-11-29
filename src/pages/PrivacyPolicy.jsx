@@ -80,7 +80,7 @@ export default function PrivacyPolicy({ onClose }) {
             {
               n: '4',
               title: 'ACCOUNT DELETION',
-              body: 'You can delete your account at any time using the Delete Account option on your profile page. Deleting your account removes your personal data from our systems. Spots you added may remain visible attributed to "Anonymous."',
+              body: 'You can delete your account at any time using the Delete Account option on your profile page. Deleting your account removes your personal data from our systems. Spots you added, comments you posted, ratings you left, and reports you submitted may remain visible attributed to "Anonymous."',
               link: { text: 'Full account deletion instructions →', href: '/delete-account' },
             },
             {

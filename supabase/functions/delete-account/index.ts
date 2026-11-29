@@ -40,11 +40,14 @@ serve(async (req) => {
     // Anonymize spots the user added — keeps them on the map, removes personal attribution
     await adminClient.from('spots').update({ added_by: null }).eq('added_by', userId)
 
-    // Delete all personal data
+    // Anonymize reviews, comments, and reports — rows stay (preserving community data),
+    // user_id is cleared so they're attributed to "Anonymous"
+    await adminClient.from('spot_reviews').update({ user_id: null }).eq('user_id', userId)
+    await adminClient.from('spot_comments').update({ user_id: null }).eq('user_id', userId)
+    await adminClient.from('spot_reports').update({ user_id: null }).eq('user_id', userId)
+
+    // Delete personal-only data that has no community value
     await adminClient.from('spot_clips').delete().eq('user_id', userId)
-    await adminClient.from('spot_reviews').delete().eq('user_id', userId)
-    await adminClient.from('spot_comments').delete().eq('user_id', userId)
-    await adminClient.from('spot_reports').delete().eq('user_id', userId)
     await adminClient.from('saved_spots').delete().eq('user_id', userId)
     await adminClient.from('spot_lists').delete().eq('user_id', userId)
     await adminClient.from('profiles').delete().eq('id', userId)

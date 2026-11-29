@@ -352,13 +352,13 @@ export default function CommentsSection({ spotId, user, onGoProfile, scrollToCom
 
   const handleReplyClick = (comment) => {
     const p = profiles[comment.user_id]
-    const username = p?.username || p?.first_name || 'user'
+    const username = p?.username || p?.first_name || 'Anonymous'
     startReply(comment.id, username)
   }
 
   const handleReplyToReplyClick = (topLevelId, reply) => {
     const p = profiles[reply.user_id]
-    const username = p?.username || p?.first_name || 'user'
+    const username = p?.username || p?.first_name || 'Anonymous'
     startReply(topLevelId, username)
   }
 
