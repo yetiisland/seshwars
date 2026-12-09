@@ -51,13 +51,17 @@ export default function AddSpot({ onClose, onSuccess, user, onGoProfile, userLoc
   const [photoUploadProgress, setPhotoUploadProgress] = useState({ current: 0, total: 0 })
 
   const [mapCenter, setMapCenter] = useState({ longitude: -104.9903, latitude: 39.7392, zoom: 13 })
-  // Suggestion-select recenters itself via handleSelectSuggestion below;
-  // coordinate entry resolves inside the hook with no equivalent call site,
-  // so it recenters here instead — same zoom, same "the user hasn't already
-  // navigated there" reasoning. Pin drag/tap deliberately don't recenter.
+  // proximityRef is updated every render so the Search Box suggest call always
+  // uses the latest position without needing to be in the hook's dep array.
+  const proximityRef = useRef(null)
+  proximityRef.current = userLocation || mapCenter || null
+  // Suggestion-select recenters via the onConfirm callback below (coordinates
+  // only arrive after the Search Box retrieve call completes, not at click
+  // time). Coordinate entry resolves inside the hook with the same path.
+  // Pin drag/tap deliberately don't recenter.
   const addr = useAddressConfirmation((lat, lng, source) => {
-    if (source === 'coordinates') setMapCenter({ longitude: lng, latitude: lat, zoom: 16 })
-  })
+    if (source === 'coordinates' || source === 'suggestion') setMapCenter({ longitude: lng, latitude: lat, zoom: 16 })
+  }, proximityRef)
   // Reflects the app's one shared permission state (App.jsx's own
   // useGeolocation() instance) — this is a read of existing state, not a
   // permission check AddSpot performs itself.
@@ -173,9 +177,7 @@ export default function AddSpot({ onClose, onSuccess, user, onGoProfile, userLoc
   }
 
   const handleSelectSuggestion = (feature) => {
-    const [lng, lat] = feature.geometry.coordinates
     addr.selectSuggestion(feature)
-    setMapCenter({ longitude: lng, latitude: lat, zoom: 16 })
   }
 
   const handlePhotos = async (e) => {

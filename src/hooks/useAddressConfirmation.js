@@ -12,6 +12,12 @@ function formatCoords(lat, lng) {
   return `${lat.toFixed(4)}, ${lng.toFixed(4)}`
 }
 
+function newSessionToken() {
+  return typeof crypto !== 'undefined' && crypto.randomUUID
+    ? crypto.randomUUID()
+    : Math.random().toString(36).slice(2) + Date.now().toString(36)
+}
+
 export async function reverseGeocode(lng, lat) {
   try {
     const res = await fetch(
@@ -24,6 +30,66 @@ export async function reverseGeocode(lng, lat) {
   }
 }
 
+// Search Box suggest — returns business names, parks, schools, skateparks,
+// and addresses ranked by proximity. Each result has the shape the existing
+// suggestion-row rendering expects (id, text, place_name) plus mapbox_id so
+// selectSuggestion can call retrieve to get coordinates.
+async function suggestSearchBox(query, sessionToken, proximity, signal) {
+  const params = new URLSearchParams({
+    q: query,
+    access_token: MAPBOX_TOKEN,
+    session_token: sessionToken,
+    types: 'poi,address,place,street',
+    country: 'US',
+    language: 'en',
+    limit: '8',
+  })
+  if (proximity?.longitude != null && proximity?.latitude != null) {
+    params.set('proximity', `${proximity.longitude},${proximity.latitude}`)
+  }
+  const res = await fetch(`https://api.mapbox.com/search/searchbox/v1/suggest?${params}`, { signal })
+  if (!res.ok) throw new Error(`suggest ${res.status}`)
+  const data = await res.json()
+  return (data.suggestions || []).map(s => ({
+    id: s.mapbox_id,
+    mapbox_id: s.mapbox_id,
+    text: s.name,
+    place_name: s.full_address || s.place_formatted || s.name,
+  }))
+}
+
+// Search Box retrieve — called on selection to get the coordinates for a
+// Search Box suggestion (coordinates are not included in suggest responses).
+async function retrieveSearchBox(mapboxId, sessionToken) {
+  const params = new URLSearchParams({
+    access_token: MAPBOX_TOKEN,
+    session_token: sessionToken,
+  })
+  const res = await fetch(
+    `https://api.mapbox.com/search/searchbox/v1/retrieve/${encodeURIComponent(mapboxId)}?${params}`
+  )
+  if (!res.ok) throw new Error(`retrieve ${res.status}`)
+  const data = await res.json()
+  return data.features?.[0] || null
+}
+
+// Fallback: Mapbox Geocoding v5, used if the Search Box request fails so the
+// form still works while offline or if the Search Box quota is exceeded.
+async function suggestFallback(query, signal) {
+  const res = await fetch(
+    `https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(query)}.json?access_token=${MAPBOX_TOKEN}&limit=5`,
+    { signal }
+  )
+  if (!res.ok) throw new Error(`geocoding ${res.status}`)
+  const data = await res.json()
+  return (data.features || []).map(f => ({
+    id: f.id,
+    text: f.text,
+    place_name: f.place_name,
+    geometry: f.geometry,
+  }))
+}
+
 // CORE RULE (shared by AddSpot and SpotDetail's Edit Spot location section):
 // the pin is the single source of truth for the address. Typing only ever
 // drives the search query and moves status to 'unconfirmed' (or 'empty') —
@@ -33,12 +99,10 @@ export async function reverseGeocode(lng, lat) {
 // come from the current pin position: callers must check status === 'confirmed'
 // before submitting.
 // onConfirm(lat, lng, source), source one of 'suggestion' | 'coordinates' |
-// 'pin' — lets a caller recenter the map only for the two sources where the
-// user hasn't already navigated there themselves (picking a suggestion or
-// typing coordinates can land somewhere entirely outside the current
-// viewport); a pin drag or map tap is already exactly where the user is
-// looking, so callers should leave those two alone.
-export function useAddressConfirmation(onConfirm) {
+// 'pin'. proximityRef: React ref whose .current is {longitude, latitude} or
+// null — used to bias Search Box results toward the user's location or the
+// current map center.
+export function useAddressConfirmation(onConfirm, proximityRef) {
   const [addressText, setAddressText] = useState('')
   const [latitude, setLatitude] = useState(null)
   const [longitude, setLongitude] = useState(null)
@@ -48,12 +112,14 @@ export function useAddressConfirmation(onConfirm) {
   const [rangeError, setRangeError] = useState('')
 
   const skipSearchRef = useRef(false)
-  const geocodeTimer = useRef(null)
   const onConfirmRef = useRef(onConfirm)
   onConfirmRef.current = onConfirm
+  const sessionTokenRef = useRef(newSessionToken())
+  const abortControllerRef = useRef(null)
 
   const applyConfirmed = useCallback((lat, lng, address, source) => {
     skipSearchRef.current = true
+    abortControllerRef.current?.abort()
     setLatitude(lat)
     setLongitude(lng)
     setAddressText(address)
@@ -61,6 +127,7 @@ export function useAddressConfirmation(onConfirm) {
     setRangeError('')
     setGeoResults([])
     setShowDropdown(false)
+    sessionTokenRef.current = newSessionToken()
     onConfirmRef.current?.(lat, lng, source)
   }, [])
 
@@ -73,9 +140,23 @@ export function useAddressConfirmation(onConfirm) {
     applyConfirmed(lat, lng, address || formatCoords(lat, lng), source)
   }, [applyConfirmed])
 
-  const selectSuggestion = useCallback((feature) => {
-    const [lng, lat] = feature.geometry.coordinates
-    applyConfirmed(lat, lng, feature.place_name, 'suggestion')
+  // For Search Box results: calls retrieve to get coordinates, then confirms.
+  // For fallback geocoding results: coordinates are already on the feature.
+  const selectSuggestion = useCallback(async (feature) => {
+    if (feature.mapbox_id) {
+      try {
+        const retrieved = await retrieveSearchBox(feature.mapbox_id, sessionTokenRef.current)
+        if (retrieved) {
+          const [lng, lat] = retrieved.geometry.coordinates
+          applyConfirmed(lat, lng, retrieved.properties?.full_address || feature.place_name, 'suggestion')
+        }
+      } catch (err) {
+        console.error('[useAddressConfirmation] retrieve failed:', err)
+      }
+    } else {
+      const [lng, lat] = feature.geometry.coordinates
+      applyConfirmed(lat, lng, feature.place_name, 'suggestion')
+    }
   }, [applyConfirmed])
 
   // Pin drag and map tap are handled identically: move the pin immediately,
@@ -121,27 +202,43 @@ export function useAddressConfirmation(onConfirm) {
       return
     }
 
+    // Only search once the user has typed at least 3 characters.
+    if (trimmed.length < 3) { setGeoResults([]); setShowDropdown(false); return }
+
     setRangeError('')
-    clearTimeout(geocodeTimer.current)
-    geocodeTimer.current = setTimeout(async () => {
+    const controller = new AbortController()
+    abortControllerRef.current = controller
+
+    const timerId = setTimeout(async () => {
       try {
-        const res = await fetch(
-          `https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(trimmed)}.json?access_token=${MAPBOX_TOKEN}&limit=5`
-        )
-        const data = await res.json()
-        const features = data.features || []
-        // Shown whenever there's unconfirmed text with results, regardless
-        // of focus/keyboard state — hidden again once the text is cleared
-        // or a coordinate match resolves (above), or once a suggestion is
-        // actually picked (applyConfirmed).
-        setGeoResults(features)
-        setShowDropdown(features.length > 0)
-      } catch {
-        setGeoResults([])
-        setShowDropdown(false)
+        // proximityRef.current is always the latest value at call time (ref,
+        // not state) — no need to include proximityRef in the dep array.
+        const proximity = proximityRef?.current
+        const results = await suggestSearchBox(trimmed, sessionTokenRef.current, proximity, controller.signal)
+        setGeoResults(results)
+        setShowDropdown(results.length > 0)
+      } catch (err) {
+        if (err.name === 'AbortError') return
+        console.error('[useAddressConfirmation] Search Box suggest failed, trying geocoding fallback:', err)
+        try {
+          const results = await suggestFallback(trimmed, controller.signal)
+          setGeoResults(results)
+          setShowDropdown(results.length > 0)
+        } catch (fallbackErr) {
+          if (fallbackErr.name === 'AbortError') return
+          console.error('[useAddressConfirmation] Geocoding fallback also failed:', fallbackErr)
+          setGeoResults([])
+          setShowDropdown(false)
+        }
       }
-    }, 300)
-    return () => clearTimeout(geocodeTimer.current)
+    }, 250)
+
+    return () => {
+      clearTimeout(timerId)
+      controller.abort()
+    }
+    // proximityRef is a stable React ref — intentionally omitted from deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [addressText, confirmFromPin])
 
   // For restoring a saved draft (AddSpot) or an existing spot's address

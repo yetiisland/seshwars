@@ -131,13 +131,17 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
   const [editUploading, setEditUploading] = useState(false)
   const editFileRef = useRef()
   const [editMapCenter, setEditMapCenter] = useState({ longitude: -104.9903, latitude: 39.7392, zoom: 13 })
-  // Suggestion-select recenters itself via handleSelectEditSuggestion below;
-  // coordinate entry resolves inside the hook with no equivalent call site,
-  // so it recenters here instead — same zoom, same "the user hasn't already
-  // navigated there" reasoning. Pin drag/tap deliberately don't recenter.
+  // proximityRef is updated every render so the Search Box suggest call always
+  // uses the latest position without needing to be in the hook's dep array.
+  const editProximityRef = useRef(null)
+  editProximityRef.current = userLocation || editMapCenter || null
+  // Suggestion-select recenters via the onConfirm callback below (coordinates
+  // only arrive after the Search Box retrieve call completes, not at click
+  // time). Coordinate entry resolves inside the hook with the same path.
+  // Pin drag/tap deliberately don't recenter.
   const editAddr = useAddressConfirmation((lat, lng, source) => {
-    if (source === 'coordinates') setEditMapCenter({ longitude: lng, latitude: lat, zoom: 16 })
-  })
+    if (source === 'coordinates' || source === 'suggestion') setEditMapCenter({ longitude: lng, latitude: lat, zoom: 16 })
+  }, editProximityRef)
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [showHideModal, setShowHideModal] = useState(false)
@@ -501,9 +505,7 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
   useImperativeHandle(ref, () => ({ handleEditClick }))
 
   const handleSelectEditSuggestion = (feature) => {
-    const [lng, lat] = feature.geometry.coordinates
     editAddr.selectSuggestion(feature)
-    setEditMapCenter({ longitude: lng, latitude: lat, zoom: 16 })
   }
 
   const handleEditPhotos = async (e) => {
