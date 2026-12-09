@@ -43,6 +43,7 @@ export default function AddSpot({ onClose, onSuccess, user, onGoProfile, userLoc
   const locationSectionRef = useRef(null)
   const addressInputRef = useRef(null)
   const addressScrollDismiss = useBlurOnScroll(addressInputRef)
+  const suggestionPointerRef = useRef(null)
   const [photoError, setPhotoError] = useState('')
   const [spotPending, setSpotPending] = useState(false)
   const [spotRejected, setSpotRejected] = useState(false)
@@ -401,13 +402,21 @@ export default function AddSpot({ onClose, onSuccess, user, onGoProfile, userLoc
               </div>
             )}
             {addr.showDropdown && addr.geoResults.length > 0 && (
-              <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, zIndex: LAYERS.PAGE_CONTENT, background: '#FFFFFF', border: '1px solid #C8CAD4', borderRadius: 4, marginTop: 2, overflow: 'hidden' }} {...addressScrollDismiss}>
-                {addr.geoResults.map(r => (
-                  <div key={r.id} onPointerDown={e => { e.preventDefault(); handleSelectSuggestion(r) }} style={{ padding: '9px 12px', fontSize: 11, color: 'var(--text-primary)', borderBottom: '1px solid #ECEDF2', cursor: 'pointer', lineHeight: 1.4 }}>
-                    <div style={{ fontWeight: 700 }}>{r.text}</div>
-                    <div style={{ color: 'var(--text-secondary)', fontSize: 10 }}>{r.place_name}</div>
-                  </div>
-                ))}
+              <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, zIndex: LAYERS.FLOATING_CONTROL, background: '#FFFFFF', border: '1px solid #C8CAD4', borderRadius: 4, marginTop: 2, overflow: 'hidden' }}>
+                <div style={{ maxHeight: '264px', overflowY: 'auto', WebkitOverflowScrolling: 'touch', overscrollBehavior: 'contain', touchAction: 'pan-y' }} {...addressScrollDismiss}>
+                  {addr.geoResults.map(r => (
+                    <div
+                      key={r.id}
+                      onPointerDown={e => { e.preventDefault(); suggestionPointerRef.current = { x: e.clientX, y: e.clientY } }}
+                      onPointerMove={e => { const p = suggestionPointerRef.current; if (p && !p.moved && Math.hypot(e.clientX - p.x, e.clientY - p.y) > 8) p.moved = true }}
+                      onPointerUp={() => { const p = suggestionPointerRef.current; suggestionPointerRef.current = null; if (p && !p.moved) handleSelectSuggestion(r) }}
+                      style={{ padding: '9px 12px', fontSize: 11, color: 'var(--text-primary)', borderBottom: '1px solid #ECEDF2', cursor: 'pointer', lineHeight: 1.4 }}
+                    >
+                      <div style={{ fontWeight: 700 }}>{r.text}</div>
+                      <div style={{ color: 'var(--text-secondary)', fontSize: 10 }}>{r.place_name}</div>
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
           </div>
@@ -418,7 +427,7 @@ export default function AddSpot({ onClose, onSuccess, user, onGoProfile, userLoc
           ) : (
             <div style={{ marginBottom: 8 }} />
           )}
-          <div style={{ borderRadius: 6, overflow: 'hidden', border: '1px solid #EAD8C8', height: 280 }}>
+          <div style={{ borderRadius: 6, overflow: 'hidden', border: '1px solid #EAD8C8', height: 280, isolation: 'isolate' }}>
             <Map
               {...mapCenter}
               onMove={e => setMapCenter(e.viewState)}
