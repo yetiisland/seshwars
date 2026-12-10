@@ -6,7 +6,7 @@ import { fetchAll } from '../lib/fetchAll'
 // credit_url are excluded — they're only shown in SpotDetail, which does
 // its own full select('*') when it opens.
 const INDEX_COLS = [
-  'id', 'slug', 'title', 'type', 'photos',
+  'id', 'slug', 'title', 'type', 'photos', 'cover_crop',
   'bust_rating', 'lighting', 'features', 'description', 'is_multi_spot',
   'visibility', 'moderation_status', 'added_by',
   'latitude', 'longitude', 'address',

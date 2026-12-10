@@ -6,6 +6,7 @@ import { sortTricks } from '../lib/trickSort'
 import { formatTrickDates } from '../lib/trickDates'
 import TrickCheckmark from '../components/TrickCheckmark'
 import TabBar from '../components/TabBar'
+import { coverCropStyle } from '../lib/coverCrop'
 
 const BOTTOM_PAD = 'calc(80px + env(safe-area-inset-bottom))'
 
@@ -46,7 +47,7 @@ export default function SharedTrickListPage() {
       // with no thumbnail rather than failing the whole page.
       const spotIds = [...new Set(data.map(r => r.spot_id).filter(Boolean))]
       if (spotIds.length > 0) {
-        const { data: spotsData } = await supabase.from('spots').select('id, title, slug, photos').in('id', spotIds)
+        const { data: spotsData } = await supabase.from('spots').select('id, title, slug, photos, cover_crop').in('id', spotIds)
         const map = {}
         for (const s of spotsData || []) map[s.id] = s
         setSpotDetails(map)
@@ -140,7 +141,7 @@ export default function SharedTrickListPage() {
                   <div onClick={() => handleSpotClick(group.spotId)} style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8, cursor: 'pointer' }}>
                     <div style={{ width: 44, height: 44, borderRadius: 6, background: '#F0E8DE', overflow: 'hidden', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                       {detail?.photos?.[0] && (
-                        <img src={transformImageUrl(detail.photos[0], 88)} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', userSelect: 'none', WebkitTouchCallout: 'none' }} draggable={false} onContextMenu={e => e.preventDefault()} />
+                        <img src={transformImageUrl(detail.photos[0], 88)} alt="" style={{ width: '100%', height: '100%', userSelect: 'none', WebkitTouchCallout: 'none', ...coverCropStyle(detail.cover_crop) }} draggable={false} onContextMenu={e => e.preventDefault()} />
                       )}
                     </div>
                     <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>

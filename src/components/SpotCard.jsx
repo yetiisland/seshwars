@@ -5,6 +5,7 @@ import { transformImageUrl } from '../utils/imageUrl'
 import { SHOP_STYLE } from '../lib/spotFields'
 import { LAYERS } from '../lib/layers'
 import SpotCoverImage from './SpotCoverImage'
+import { coverCropStyle } from '../lib/coverCrop'
 
 const normalizeType = (t) => (t === 'Park' ? 'Skatepark' : t)
 
@@ -56,7 +57,7 @@ function SpotCard({ spot, saved, onSavePress, onClick, highlighted, onHidePress,
             loading={priority ? 'eager' : 'lazy'}
             fetchPriority={priority ? 'high' : undefined}
             decoding="async"
-            style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
+            style={{ WebkitTouchCallout: 'none', userSelect: 'none', ...coverCropStyle(spot.cover_crop) }}
             draggable={false}
             onContextMenu={e => e.preventDefault()}
           />

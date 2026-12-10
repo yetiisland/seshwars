@@ -314,6 +314,37 @@ export default function AuthScreen({ onClose }) {
                 style={{ flex: 1 }}
               />
             </div>
+            {/* Username with @ prefix — above email so the sign-up flow reads naturally */}
+            <div style={{ position: 'relative' }}>
+              <span style={{
+                position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)',
+                color: '#d4785a', fontSize: 16, fontFamily: 'Barlow, sans-serif',
+                pointerEvents: 'none', userSelect: 'none', zIndex: 1,
+              }}>@</span>
+              <input
+                ref={usernameRef}
+                className="form-input"
+                type="text"
+                placeholder="username"
+                value={username}
+                onChange={e => { let v = e.target.value; if (v.startsWith('@')) v = v.slice(1); setUsername(v) }}
+                name="ssw_handle"
+                id="ssw_handle"
+                autoComplete="off"
+                autoCorrect="off"
+                autoCapitalize="off"
+                spellCheck={false}
+                inputMode="text"
+                readOnly={!usernameActive}
+                onFocus={() => {
+                  if (!usernameActive) {
+                    setUsernameActive(true)
+                    requestAnimationFrame(() => usernameRef.current?.focus())
+                  }
+                }}
+                style={{ paddingLeft: 26 }}
+              />
+            </div>
             <input
               className="form-input"
               type="email"
@@ -337,29 +368,6 @@ export default function AuthScreen({ onClose }) {
                 <EyeIcon visible={!showPass} />
               </button>
             </div>
-            {/* Username last — readOnly until tapped so iOS autofill cannot inject an email */}
-            <input
-              ref={usernameRef}
-              className="form-input"
-              type="text"
-              placeholder="Username"
-              value={username}
-              onChange={e => setUsername(e.target.value)}
-              name="ssw_handle"
-              id="ssw_handle"
-              autoComplete="off"
-              autoCorrect="off"
-              autoCapitalize="off"
-              spellCheck={false}
-              inputMode="text"
-              readOnly={!usernameActive}
-              onFocus={() => {
-                if (!usernameActive) {
-                  setUsernameActive(true)
-                  requestAnimationFrame(() => usernameRef.current?.focus())
-                }
-              }}
-            />
             {error && <div style={{ color: '#d9534f', fontSize: 11, fontWeight: 700, marginTop: 4 }}>{error}</div>}
             <button
               className="btn-salmon"

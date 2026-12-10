@@ -34,6 +34,8 @@ import useBlurOnScroll from '../hooks/useBlurOnScroll'
 import { validateSpotForm, friendlySaveErrorMessage } from '../lib/spotSaveValidation'
 import { LAYERS } from '../lib/layers'
 import { buildStaticMapUrl, clampStaticMapDimension, STATIC_MAP_ZOOM } from '../lib/staticMap'
+import CoverCropSheet from '../components/CoverCropSheet'
+import { coverCropStyle } from '../lib/coverCrop'
 
 const MAPBOX_TOKEN = import.meta.env.VITE_MAPBOX_TOKEN
 const MAX_PHOTO_BYTES = 25 * 1024 * 1024
@@ -118,6 +120,10 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
   }, [showEditForm, onEditingChange])
   const [editForm, setEditForm] = useState(null)
   const [editPhotos, setEditPhotos] = useState([])
+  const [editCoverCrop, setEditCoverCrop] = useState(null)
+  const [showEditCropSheet, setShowEditCropSheet] = useState(false)
+  const [localCoverCrop, setLocalCoverCrop] = useState(null)
+  const [showHeroCropSheet, setShowHeroCropSheet] = useState(false)
   const [editSaving, setEditSaving] = useState(false)
   const [editPhotoError, setEditPhotoError] = useState('')
   const [editSaveProblems, setEditSaveProblems] = useState([])
@@ -175,6 +181,13 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
   }, [userLocation, spot.latitude, spot.longitude])
 
   const photos = spot.photos || []
+
+  // Keep localCoverCrop in sync with spot.cover_crop from the server.
+  // A hero-crop save writes through to the cache, so this effect also
+  // picks up the result of a successful save without needing a full reload.
+  useEffect(() => {
+    setLocalCoverCrop(spot.cover_crop ?? null)
+  }, [spot.cover_crop])
 
   // Desktop-only affordance: Escape closes the lightbox, left/right arrow
   // keys step between photos. Mobile has no physical keyboard, so this is
@@ -469,6 +482,7 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
       credit_url: spot.credit_url || '',
     })
     setEditPhotos([...(spot.photos || [])])
+    setEditCoverCrop(spot.cover_crop ?? null)
     // An existing spot's own saved address/coordinates are the current
     // confirmed state of a real record, not an in-progress pick — treat
     // them as CONFIRMED on open so editing unrelated fields doesn't force
@@ -541,6 +555,15 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
     setEditUploading(false)
   }
 
+  // Reset edit crop when the cover photo changes in the edit form.
+  const prevEditCoverRef = useRef(null)
+  useEffect(() => {
+    if (editPhotos[0] !== prevEditCoverRef.current) {
+      prevEditCoverRef.current = editPhotos[0]
+      if (prevEditCoverRef.current !== undefined) setEditCoverCrop(null)
+    }
+  }, [editPhotos])
+
   // Scrolls to the first field still carrying a problem, in the same
   // order the popup listed them (title, type, location) — the field's own
   // inline error line (set alongside editSaveProblems in handleEditSave)
@@ -587,6 +610,7 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
       latitude: editAddr.latitude,
       longitude: editAddr.longitude,
       photos: editPhotos,
+      cover_crop: editCoverCrop || null,
       visibility: editForm.visibility || 'public',
       is_multi_spot: editForm.is_multi_spot === 'Yes',
     }
@@ -620,6 +644,24 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
     mergeSpotIntoCache(data[0])
     setShowEditForm(false)
     onEditSuccess?.(data[0])
+  }
+
+  const handleHeroCropSave = async (crop) => {
+    setShowHeroCropSheet(false)
+    setLocalCoverCrop(crop)
+    const { data, error } = await supabase
+      .from('spots')
+      .update({ cover_crop: crop })
+      .eq('id', spot.id)
+      .select()
+      .single()
+    if (error || !data) {
+      console.error('[SpotDetail] handleHeroCropSave failed:', error)
+      setLocalCoverCrop(spot.cover_crop ?? null)
+      return
+    }
+    mergeSpotIntoCache(data)
+    onEditSuccess?.(data)
   }
 
   const handleReported = (reportType, customText) => {
@@ -800,7 +842,7 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
                 transition: transitioning ? 'transform 0.28s cubic-bezier(0.25,0.1,0.25,1)' : 'none',
                 willChange: 'transform',
               }}>
-                <img src={transformImageUrl(photo, 1000)} alt={spot.title} width="800" height="600" loading="eager" fetchPriority="high" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover', userSelect: 'none', WebkitTouchCallout: 'none', pointerEvents: 'none', display: 'block' }} draggable={false} onContextMenu={e => e.preventDefault()} />
+                <img src={transformImageUrl(photo, 1000)} alt={spot.title} width="800" height="600" loading="eager" fetchPriority="high" decoding="async" style={{ width: '100%', height: '100%', userSelect: 'none', WebkitTouchCallout: 'none', pointerEvents: 'none', display: 'block', ...(i === 0 ? coverCropStyle(localCoverCrop) : { objectFit: 'cover' }) }} draggable={false} onContextMenu={e => e.preventDefault()} />
               </div>
             ))
           ) : (
@@ -826,8 +868,21 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
             )}
           </div>
 
-          {/* Top-right: hide/unhide + bookmark */}
+          {/* Top-right: crop (owner/admin) + hide/unhide + bookmark */}
           <div style={{ position: 'absolute', top: 10, right: 12, zIndex: LAYERS.PAGE_CONTENT + 10, display: 'flex', gap: 6 }}>
+            {(isOwner || isAdmin) && photos.length > 0 && (
+              <div
+                onClick={e => { e.stopPropagation(); setShowHeroCropSheet(true) }}
+                onTouchStart={e => e.stopPropagation()}
+                style={{ width: 34, height: 34, borderRadius: 6, background: '#f5e6e0', border: '1px solid #e8c0b0', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
+                title="Adjust cover crop"
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#d4785a" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="3" y="3" width="18" height="18" rx="2" />
+                  <path d="M3 9h18M3 15h18M9 3v18M15 3v18" />
+                </svg>
+              </div>
+            )}
             {isHidden && user ? (
               <div
                 onClick={e => { e.stopPropagation(); setShowUnhideModal(true) }}
@@ -1301,6 +1356,15 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
               />
               <input ref={editFileRef} type="file" accept="image/*" multiple hidden onChange={handleEditPhotos} />
               {editPhotoError && <div style={{ fontSize: 11, color: '#e07070', marginTop: 6, fontWeight: 700 }}>{editPhotoError}</div>}
+              {editPhotos.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowEditCropSheet(true)}
+                  style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#d4785a', fontSize: 13, fontWeight: 600, padding: '6px 0 0', display: 'block' }}
+                >
+                  Adjust Cover
+                </button>
+              )}
             </div>
 
             <div className="divider" />
@@ -1698,6 +1762,22 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
           {creditError}
         </div>,
         document.body
+      )}
+      {showHeroCropSheet && (
+        <CoverCropSheet
+          photoUrl={photos[0]}
+          initialCrop={localCoverCrop}
+          onSave={handleHeroCropSave}
+          onClose={() => setShowHeroCropSheet(false)}
+        />
+      )}
+      {showEditCropSheet && (
+        <CoverCropSheet
+          photoUrl={editPhotos[0]}
+          initialCrop={editCoverCrop}
+          onSave={crop => { setEditCoverCrop(crop); setShowEditCropSheet(false) }}
+          onClose={() => setShowEditCropSheet(false)}
+        />
       )}
     </div>
   )

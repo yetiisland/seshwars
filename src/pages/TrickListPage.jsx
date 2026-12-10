@@ -10,6 +10,7 @@ import { formatTrickDates } from '../lib/trickDates'
 import TrickCheckmark from '../components/TrickCheckmark'
 import TrickEditPanel from '../components/TrickEditPanel'
 import MembersSummary from '../components/MembersSummary'
+import { coverCropStyle } from '../lib/coverCrop'
 import InitialsAvatar from '../components/InitialsAvatar'
 import { ArrowIcon, TrickListIcon, SettingsIcon, ShareIcon, LeaveIcon, FriendsIcon, PencilIcon, IconBox } from '../components/Icons'
 import { LAYERS } from '../lib/layers'
@@ -214,7 +215,7 @@ function TrickListDetail({ list, user, spots, onSpotClick, onBack, onListRenamed
     }
     const spotIds = [...new Set(data.map(r => r.spot_id).filter(Boolean))]
     if (spotIds.length > 0) {
-      const { data: spotsData } = await supabase.from('spots').select('id, title, slug, photos').in('id', spotIds)
+      const { data: spotsData } = await supabase.from('spots').select('id, title, slug, photos, cover_crop').in('id', spotIds)
       const map = {}
       for (const s of spotsData || []) map[s.id] = s
       setSpotDetails(map)
@@ -501,7 +502,7 @@ function TrickListDetail({ list, user, spots, onSpotClick, onBack, onListRenamed
                     <div onClick={() => handleCardClick(group.spotId)} style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, minWidth: 0, cursor: 'pointer' }}>
                       <div style={{ width: 44, height: 44, borderRadius: 6, background: '#F0E8DE', overflow: 'hidden', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                         {detail?.photos?.[0] && (
-                          <img src={transformImageUrl(detail.photos[0], 88)} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', userSelect: 'none', WebkitTouchCallout: 'none' }} draggable={false} onContextMenu={e => e.preventDefault()} />
+                          <img src={transformImageUrl(detail.photos[0], 88)} alt="" style={{ width: '100%', height: '100%', userSelect: 'none', WebkitTouchCallout: 'none', ...coverCropStyle(detail.cover_crop) }} draggable={false} onContextMenu={e => e.preventDefault()} />
                         )}
                       </div>
                       <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>

@@ -16,6 +16,7 @@ import { LAYERS } from '../lib/layers'
 import { validateSpotForm, friendlySaveErrorMessage } from '../lib/spotSaveValidation'
 import useBlurOnScroll from '../hooks/useBlurOnScroll'
 import { isAdminUser } from '../lib/admin'
+import CoverCropSheet from '../components/CoverCropSheet'
 import { normalizeCreditUrl } from '../lib/spotCredit'
 
 const MAPBOX_TOKEN = import.meta.env.VITE_MAPBOX_TOKEN
@@ -35,6 +36,8 @@ export default function AddSpot({ onClose, onSuccess, user, onGoProfile, userLoc
   })
   const isAdmin = isAdminUser(user)
   const [photos, setPhotos] = useState([])
+  const [coverCrop, setCoverCrop] = useState(null)
+  const [showCropSheet, setShowCropSheet] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [uploadingText, setUploadingText] = useState('Compressing...')
   const [saveProblems, setSaveProblems] = useState([])
@@ -108,6 +111,16 @@ export default function AddSpot({ onClose, onSuccess, user, onGoProfile, userLoc
     // exhaustive-deps happy at the cost of re-running on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  // Reset cover crop whenever the cover photo (photos[0]) changes so the
+  // saved crop always refers to the current cover image.
+  const prevCoverRef = useRef(null)
+  useEffect(() => {
+    if (photos[0] !== prevCoverRef.current) {
+      prevCoverRef.current = photos[0]
+      setCoverCrop(null)
+    }
+  }, [photos])
 
   // Auto-locate — the shared userLocation prop (App.jsx's one
   // useGeolocation() instance, already running for the whole app; it's
@@ -254,6 +267,7 @@ export default function AddSpot({ onClose, onSuccess, user, onGoProfile, userLoc
       latitude: addr.latitude,
       longitude: addr.longitude,
       photos,
+      cover_crop: coverCrop || null,
       added_by: user?.id || 'anon',
       moderation_status,
       visibility: form.visibility,
@@ -373,6 +387,15 @@ export default function AddSpot({ onClose, onSuccess, user, onGoProfile, userLoc
           />
           <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={handlePhotos} />
           {photoError && <div style={{ fontSize: 10, color: '#e07070', marginTop: 6, fontWeight: 700 }}>{photoError}</div>}
+          {photos.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowCropSheet(true)}
+              style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#d4785a', fontSize: 13, fontWeight: 600, padding: '6px 0 0', display: 'block' }}
+            >
+              Adjust Cover
+            </button>
+          )}
         </div>
 
         <div className="divider" />
@@ -567,6 +590,14 @@ export default function AddSpot({ onClose, onSuccess, user, onGoProfile, userLoc
       )}
         {showTos && <TermsOfService onClose={() => setShowTos(false)} />}
       <SpotSaveErrorModal problems={saveProblems} onClose={closeSaveProblems} />
+      {showCropSheet && (
+        <CoverCropSheet
+          photoUrl={photos[0]}
+          initialCrop={coverCrop}
+          onSave={crop => { setCoverCrop(crop); setShowCropSheet(false) }}
+          onClose={() => setShowCropSheet(false)}
+        />
+      )}
     </div>
   )
 }
