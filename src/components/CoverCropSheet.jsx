@@ -12,23 +12,16 @@ export default function CoverCropSheet({ photoUrl, initialCrop, onSave, onClose 
   const cropRef = useRef(crop)
   cropRef.current = crop
 
-  // We track one or two active pointers. gestureRef holds the last-seen
-  // positions so we can compute delta on each pointermove.
-  const gestureRef = useRef(null) // { p1: {id,x,y}, p2?: {id,x,y}, startDist?, startZoom?, startX?, startY? }
-  const frameRef = useRef(null)
+  const gestureRef = useRef(null)
   const frameContainerRef = useRef(null)
-
-  // Keep animFrame clean on unmount
-  useEffect(() => () => { if (frameRef.current) cancelAnimationFrame(frameRef.current) }, [])
 
   const applyDelta = useCallback((dx, dy, dz) => {
     setCrop(prev => {
       const { x, y, zoom } = prev
       const newZoom = clamp(zoom * dz, 1, 3)
-      // Convert pixel delta to percent: container is 100% wide, % maps 0-100
       const container = frameContainerRef.current
       const w = container?.offsetWidth || 300
-      const h = container?.offsetHeight || 225
+      const h = container?.offsetHeight || 169
       const newX = clamp(x - (dx / w) * 100, 0, 100)
       const newY = clamp(y - (dy / h) * 100, 0, 100)
       return { x: newX, y: newY, zoom: newZoom }
@@ -43,8 +36,6 @@ export default function CoverCropSheet({ photoUrl, initialCrop, onSave, onClose 
       gestureRef.current = { p1: { id: e.pointerId, x: e.clientX, y: e.clientY } }
     } else if (!g.p2) {
       g.p2 = { id: e.pointerId, x: e.clientX, y: e.clientY }
-      g.startDist = Math.hypot(g.p2.x - g.p1.x, g.p2.y - g.p1.y)
-      g.startZoom = cropRef.current.zoom
     }
   }, [])
 
@@ -52,7 +43,6 @@ export default function CoverCropSheet({ photoUrl, initialCrop, onSave, onClose 
     const g = gestureRef.current
     if (!g) return
     if (g.p2) {
-      // Pinch: update whichever pointer moved
       const isP1 = e.pointerId === g.p1.id
       const moving = isP1 ? g.p1 : g.p2
       const other = isP1 ? g.p2 : g.p1
@@ -60,10 +50,8 @@ export default function CoverCropSheet({ photoUrl, initialCrop, onSave, onClose 
       moving.x = e.clientX
       moving.y = e.clientY
       const newDist = Math.hypot(moving.x - other.x, moving.y - other.y)
-      const dz = newDist / Math.max(1, prevDist)
-      applyDelta(0, 0, dz)
+      applyDelta(0, 0, newDist / Math.max(1, prevDist))
     } else {
-      // Drag
       const dx = e.clientX - g.p1.x
       const dy = e.clientY - g.p1.y
       g.p1.x = e.clientX
@@ -76,7 +64,6 @@ export default function CoverCropSheet({ photoUrl, initialCrop, onSave, onClose 
     const g = gestureRef.current
     if (!g) return
     if (g.p2 && (e.pointerId === g.p1.id || e.pointerId === g.p2.id)) {
-      // Drop one finger — keep remaining as p1 for continued drag
       const remaining = e.pointerId === g.p1.id ? g.p2 : g.p1
       gestureRef.current = { p1: { ...remaining } }
     } else {
@@ -85,12 +72,10 @@ export default function CoverCropSheet({ photoUrl, initialCrop, onSave, onClose 
   }, [])
 
   const handleZoomSlider = useCallback((e) => {
-    const newZoom = parseFloat(e.target.value)
-    setCrop(prev => ({ ...prev, zoom: newZoom }))
+    setCrop(prev => ({ ...prev, zoom: parseFloat(e.target.value) }))
   }, [])
 
   const handleSave = useCallback(() => {
-    // Round to 2 decimal places to keep the JSON compact
     const { x, y, zoom } = cropRef.current
     onSave({ x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100, zoom: Math.round(zoom * 100) / 100 })
   }, [onSave])
@@ -119,69 +104,27 @@ export default function CoverCropSheet({ photoUrl, initialCrop, onSave, onClose 
           ADJUST COVER PHOTO
         </div>
 
-        {/* 4:3 drag/pinch frame */}
-        <div
-          ref={frameContainerRef}
-          style={{
-            position: 'relative',
-            width: '100%',
-            aspectRatio: '4/3',
-            borderRadius: 8,
-            overflow: 'hidden',
-            background: '#1a1210',
-            touchAction: 'none',
-            cursor: 'grab',
-            userSelect: 'none',
-            marginBottom: 16,
-          }}
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
-          onPointerCancel={onPointerUp}
-        >
-          {photoUrl && (
-            <img
-              src={photoUrl}
-              alt=""
-              draggable={false}
-              style={{
-                position: 'absolute',
-                inset: 0,
-                width: '100%',
-                height: '100%',
-                pointerEvents: 'none',
-                ...frameStyle,
-              }}
-            />
-          )}
-        </div>
-
-        {/* Zoom slider */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 20 }}>
-          <span style={{ fontSize: 11, color: '#9a8878', minWidth: 24 }}>1×</span>
-          <input
-            type="range"
-            min="1"
-            max="3"
-            step="0.01"
-            value={crop.zoom}
-            onChange={handleZoomSlider}
-            style={{ flex: 1, accentColor: '#d4785a', cursor: 'pointer' }}
-          />
-          <span style={{ fontSize: 11, color: '#9a8878', minWidth: 24, textAlign: 'right' }}>3×</span>
-        </div>
-
-        {/* 16:9 card preview */}
-        <div style={{ marginBottom: 20 }}>
-          <div style={{ fontSize: 11, color: '#9a8878', marginBottom: 6, letterSpacing: 0.5, textTransform: 'uppercase', fontWeight: 600 }}>Card preview</div>
-          <div style={{
-            position: 'relative',
-            width: '100%',
-            aspectRatio: '16/9',
-            borderRadius: 8,
-            overflow: 'hidden',
-            background: '#1a1210',
-          }}>
+        {/* 16:9 card preview — the single editable frame */}
+        <div style={{ marginBottom: 0 }}>
+          <div style={{ fontSize: 11, color: '#9a8878', marginBottom: 6, letterSpacing: 0.5, textTransform: 'uppercase', fontWeight: 600 }}>Card Preview</div>
+          <div
+            ref={frameContainerRef}
+            style={{
+              position: 'relative',
+              width: '100%',
+              aspectRatio: '16/9',
+              borderRadius: 8,
+              overflow: 'hidden',
+              background: '#1a1210',
+              touchAction: 'none',
+              cursor: 'grab',
+              userSelect: 'none',
+            }}
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerUp}
+            onPointerCancel={onPointerUp}
+          >
             {photoUrl && (
               <img
                 src={photoUrl}
@@ -200,14 +143,42 @@ export default function CoverCropSheet({ photoUrl, initialCrop, onSave, onClose 
           </div>
         </div>
 
+        {/* Zoom slider */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 14, marginBottom: 20 }}>
+          <span style={{ fontSize: 11, color: '#9a8878', minWidth: 24 }}>1×</span>
+          <input
+            type="range"
+            min="1"
+            max="3"
+            step="0.01"
+            value={crop.zoom}
+            onChange={handleZoomSlider}
+            style={{ flex: 1, accentColor: '#d4785a', cursor: 'pointer' }}
+          />
+          <span style={{ fontSize: 11, color: '#9a8878', minWidth: 24, textAlign: 'right' }}>3×</span>
+        </div>
+
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <button className="btn-salmon" onClick={handleSave}>SAVE</button>
           <button
             type="button"
             onClick={handleReset}
-            style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#9a8878', fontSize: 14, fontWeight: 600, padding: '8px 0' }}
+            style={{
+              width: '100%',
+              padding: 13,
+              borderRadius: 6,
+              background: 'transparent',
+              border: '1.5px solid #d4785a',
+              fontSize: 12,
+              fontWeight: 700,
+              color: '#d4785a',
+              cursor: 'pointer',
+              fontFamily: 'Barlow, sans-serif',
+              textTransform: 'uppercase',
+              letterSpacing: 1,
+            }}
           >
-            Reset
+            RESET
           </button>
         </div>
       </div>
