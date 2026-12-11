@@ -4,7 +4,7 @@ import Map, { Marker, NavigationControl } from 'react-map-gl'
 import { supabase } from '../lib/supabase'
 import { siteOrigin } from '../lib/siteUrl'
 import { ShareIcon, BookmarkIcon, PencilIcon, FriendsIcon, TrickListIcon, MultiSpotIcon, SunIcon, IconBox } from '../components/Icons'
-import DraggablePhotos from '../components/DraggablePhotos'
+import PhotosSection from '../components/PhotosSection'
 import SpotFormFields from '../components/SpotFormFields'
 import ClipsSection from '../components/ClipsSection'
 import ReviewsSection from '../components/ReviewsSection'
@@ -121,7 +121,6 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
   const [editForm, setEditForm] = useState(null)
   const [editPhotos, setEditPhotos] = useState([])
   const [editCoverCrop, setEditCoverCrop] = useState(null)
-  const [showEditCropSheet, setShowEditCropSheet] = useState(false)
   const [localCoverCrop, setLocalCoverCrop] = useState(null)
   const [showHeroCropSheet, setShowHeroCropSheet] = useState(false)
   const [editSaving, setEditSaving] = useState(false)
@@ -1347,24 +1346,16 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
 
             {/* Photos */}
             <div style={{ marginBottom: 14 }}>
-              <div className="section-label">Photos</div>
-              <DraggablePhotos
+              <PhotosSection
                 photos={editPhotos}
                 setPhotos={setEditPhotos}
+                coverCrop={editCoverCrop}
+                onCropChange={setEditCoverCrop}
                 onAdd={() => editFileRef.current?.click()}
                 uploading={editUploading}
               />
               <input ref={editFileRef} type="file" accept="image/*" multiple hidden onChange={handleEditPhotos} />
               {editPhotoError && <div style={{ fontSize: 11, color: '#e07070', marginTop: 6, fontWeight: 700 }}>{editPhotoError}</div>}
-              {editPhotos.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setShowEditCropSheet(true)}
-                  style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#d4785a', fontSize: 13, fontWeight: 600, padding: '6px 0 0', display: 'block' }}
-                >
-                  Adjust Cover
-                </button>
-              )}
             </div>
 
             <div className="divider" />
@@ -1769,14 +1760,6 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
           initialCrop={localCoverCrop}
           onSave={handleHeroCropSave}
           onClose={() => setShowHeroCropSheet(false)}
-        />
-      )}
-      {showEditCropSheet && (
-        <CoverCropSheet
-          photoUrl={editPhotos[0]}
-          initialCrop={editCoverCrop}
-          onSave={crop => { setEditCoverCrop(crop); setShowEditCropSheet(false) }}
-          onClose={() => setShowEditCropSheet(false)}
         />
       )}
     </div>

@@ -3,7 +3,7 @@ import Map, { Marker, NavigationControl } from 'react-map-gl'
 import { supabase } from '../lib/supabase'
 import { CloseIcon } from '../components/Icons'
 import { slugify } from '../utils/slugify'
-import DraggablePhotos from '../components/DraggablePhotos'
+import PhotosSection from '../components/PhotosSection'
 import LoadingOverlay from '../components/LoadingOverlay'
 import SpotFormFields from '../components/SpotFormFields'
 import SpotSaveErrorModal from '../components/SpotSaveErrorModal'
@@ -16,7 +16,6 @@ import { LAYERS } from '../lib/layers'
 import { validateSpotForm, friendlySaveErrorMessage } from '../lib/spotSaveValidation'
 import useBlurOnScroll from '../hooks/useBlurOnScroll'
 import { isAdminUser } from '../lib/admin'
-import CoverCropSheet from '../components/CoverCropSheet'
 import { normalizeCreditUrl } from '../lib/spotCredit'
 
 const MAPBOX_TOKEN = import.meta.env.VITE_MAPBOX_TOKEN
@@ -37,7 +36,6 @@ export default function AddSpot({ onClose, onSuccess, user, onGoProfile, userLoc
   const isAdmin = isAdminUser(user)
   const [photos, setPhotos] = useState([])
   const [coverCrop, setCoverCrop] = useState(null)
-  const [showCropSheet, setShowCropSheet] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [uploadingText, setUploadingText] = useState('Compressing...')
   const [saveProblems, setSaveProblems] = useState([])
@@ -377,25 +375,17 @@ export default function AddSpot({ onClose, onSuccess, user, onGoProfile, userLoc
         <div className="divider" />
 
         <div style={{ marginBottom: 14 }}>
-          <div className="section-label">Photos</div>
-          <DraggablePhotos
+          <PhotosSection
             photos={photos}
             setPhotos={setPhotos}
+            coverCrop={coverCrop}
+            onCropChange={setCoverCrop}
             onAdd={() => fileRef.current?.click()}
             uploading={uploading}
             uploadingText={uploadingText}
           />
           <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={handlePhotos} />
           {photoError && <div style={{ fontSize: 10, color: '#e07070', marginTop: 6, fontWeight: 700 }}>{photoError}</div>}
-          {photos.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setShowCropSheet(true)}
-              style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#d4785a', fontSize: 13, fontWeight: 600, padding: '6px 0 0', display: 'block' }}
-            >
-              Adjust Cover
-            </button>
-          )}
         </div>
 
         <div className="divider" />
@@ -590,14 +580,6 @@ export default function AddSpot({ onClose, onSuccess, user, onGoProfile, userLoc
       )}
         {showTos && <TermsOfService onClose={() => setShowTos(false)} />}
       <SpotSaveErrorModal problems={saveProblems} onClose={closeSaveProblems} />
-      {showCropSheet && (
-        <CoverCropSheet
-          photoUrl={photos[0]}
-          initialCrop={coverCrop}
-          onSave={crop => { setCoverCrop(crop); setShowCropSheet(false) }}
-          onClose={() => setShowCropSheet(false)}
-        />
-      )}
     </div>
   )
 }
