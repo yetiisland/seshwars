@@ -259,7 +259,7 @@ export default function PhotosSection({
           <div
             onClick={() => setShowCropSheet(true)}
             aria-label="Adjust cover photo"
-            style={{ position: 'absolute', bottom: 8, right: 8, borderRadius: 6, background: '#d4785a', display: 'flex', alignItems: 'center', gap: 4, padding: 5, cursor: 'pointer', zIndex: LAYERS.PAGE_CONTENT + 3 }}
+            style={{ position: 'absolute', bottom: 8, right: 8, borderRadius: 6, background: '#d4785a', display: 'flex', alignItems: 'center', gap: 4, paddingTop: 5, paddingRight: 5, paddingBottom: 5, paddingLeft: 13, cursor: 'pointer', zIndex: LAYERS.PAGE_CONTENT + 3 }}
           >
             <span style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 1, color: '#FDF8F0', fontFamily: 'Barlow, sans-serif', lineHeight: 1 }}>CROP</span>
             <CropIcon size={16} color='#FDF8F0' />
