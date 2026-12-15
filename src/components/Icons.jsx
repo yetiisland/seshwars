@@ -389,6 +389,17 @@ export function MultiSpotIcon({ color = '#3d6830', holeColor = '#DFEEDF' }) {
   )
 }
 
+export function CropIcon({ color = '#d4785a', size = 16 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M5 2V18H17"/>
+      <path d="M20.5 18H22.5"/>
+      <path d="M1.5 6.5H3"/>
+      <path d="M7 6.5H19V22"/>
+    </svg>
+  )
+}
+
 export function SunIcon({ color = '#c8a020' }) {
   return (
     <svg width="13" height="13" viewBox="0 0 26 26">

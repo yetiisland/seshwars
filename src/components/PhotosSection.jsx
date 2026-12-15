@@ -1,6 +1,7 @@
 import { useState, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { LAYERS } from '../lib/layers'
+import { CropIcon } from './Icons'
 import { coverCropStyle } from '../lib/coverCrop'
 import CoverCropSheet from './CoverCropSheet'
 
@@ -257,12 +258,10 @@ export default function PhotosSection({
           />
           <div
             onClick={() => setShowCropSheet(true)}
-            style={{ position: 'absolute', bottom: 8, right: 8, width: 18, height: 18, borderRadius: '50%', background: '#FDF8F0', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', zIndex: LAYERS.PAGE_CONTENT + 3 }}
+            aria-label="Adjust cover photo"
+            style={{ position: 'absolute', bottom: 8, right: 8, width: 26, height: 26, borderRadius: 6, background: '#FDF8F0', border: '1px solid #e8c0b0', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', zIndex: LAYERS.PAGE_CONTENT + 3 }}
           >
-            <svg width="8" height="8" viewBox="0 0 8 8" fill="none">
-              <path d="M3 1H1V3" stroke="#d4785a" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/>
-              <path d="M5 7H7V5" stroke="#d4785a" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/>
-            </svg>
+            <CropIcon size={16} />
           </div>
         </div>
         <XButton onClick={e => { e.stopPropagation(); setPendingDeleteIdx(0) }} />
