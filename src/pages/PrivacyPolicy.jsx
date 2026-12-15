@@ -1,7 +1,14 @@
+import { useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { LAYERS } from '../lib/layers'
 
 export default function PrivacyPolicy({ onClose }) {
+  useEffect(() => {
+    const prev = document.title
+    document.title = 'Privacy Policy — Sesh Wars'
+    return () => { document.title = prev }
+  }, [])
+
   return createPortal(
     <div className="desktop-page-root" style={{ position: 'fixed', inset: 0, background: '#FDF8F0', zIndex: LAYERS.CONFIRM, display: 'flex', flexDirection: 'column' }}>
       {/* Header */}
@@ -34,7 +41,7 @@ export default function PrivacyPolicy({ onClose }) {
             Privacy Policy
           </div>
           <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 24 }}>
-            Effective June 12, 2026
+            Effective December 2026
           </div>
 
           <div style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.7, marginBottom: 20 }}>
@@ -51,12 +58,17 @@ export default function PrivacyPolicy({ onClose }) {
                 'Email address',
                 'Username',
                 'Precise device location: only when you add a spot or use nearby features. We do not track your location in the background.',
-                'User-uploaded content: photos, videos, and clip links you post to the app',
+                'User-uploaded content: photos and clip links you post to the app',
                 'A unique user ID to identify your account',
               ],
             },
             {
               n: '2',
+              title: 'SIGN-IN WITH APPLE & GOOGLE',
+              body: 'You may create or log in to your Sesh Wars account using Apple Sign-In or Google Sign-In. When you do, Apple or Google authenticates you and shares a name and email address with us. We store only what is necessary to operate your account. We do not receive your Apple or Google password. Your use of these sign-in services is also subject to Apple\'s and Google\'s own privacy policies.',
+            },
+            {
+              n: '3',
               title: 'HOW WE USE YOUR DATA',
               body: null,
               bullets: [
@@ -68,33 +80,36 @@ export default function PrivacyPolicy({ onClose }) {
               ],
             },
             {
-              n: '3',
+              n: '4',
               title: 'THIRD-PARTY SERVICES',
               body: 'The following services receive only the data necessary to perform their function:',
               bullets: [
+                'Apple Sign-In: account authentication via Apple ID (apple.com)',
+                'Google Sign-In: account authentication via Google (google.com)',
                 'Supabase: database and user authentication (supabase.com)',
+                'Mapbox: map rendering and geocoding (mapbox.com)',
                 'Cloudinary: photo and media hosting (cloudinary.com)',
                 'Sightengine: automated content moderation for uploaded images (sightengine.com)',
               ],
             },
             {
-              n: '4',
+              n: '5',
               title: 'ACCOUNT DELETION',
               body: 'You can delete your account at any time using the Delete Account option on your profile page. Deleting your account removes your personal data from our systems. Spots you added, comments you posted, ratings you left, and reports you submitted may remain visible attributed to "Anonymous."',
               link: { text: 'Full account deletion instructions →', href: '/delete-account' },
             },
             {
-              n: '5',
+              n: '6',
               title: 'CHILDREN',
               body: 'Sesh Wars is not intended for children under 13. We do not knowingly collect information from children under 13.',
             },
             {
-              n: '6',
+              n: '7',
               title: 'CHANGES',
               body: 'We may update this Privacy Policy. Continued use of the app means you accept the updated policy.',
             },
             {
-              n: '7',
+              n: '8',
               title: 'CONTACT',
               body: 'Contact taylor@yetiisland.studio regarding any questions about our Privacy Policy.',
             },
@@ -125,6 +140,12 @@ export default function PrivacyPolicy({ onClose }) {
               )}
             </div>
           ))}
+
+          <div style={{ marginTop: 32, paddingTop: 16, borderTop: '1px solid #E8DDD0', fontSize: 11, color: 'var(--text-muted)', lineHeight: 1.6 }}>
+            <span>Also see our </span>
+            <a href="/terms" style={{ color: '#d4785a', fontWeight: 700, textDecoration: 'underline' }}>Terms of Service</a>
+            <span>.</span>
+          </div>
         </div>
       </div>
     </div>,

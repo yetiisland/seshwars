@@ -9,6 +9,7 @@ import SharedListPage from './pages/SharedListPage.jsx'
 import SharedTrickListPage from './pages/SharedTrickListPage.jsx'
 import ResetPasswordPage from './pages/ResetPasswordPage.jsx'
 import PrivacyPolicy from './pages/PrivacyPolicy.jsx'
+import TermsOfService from './pages/TermsOfService.jsx'
 import SupportPage from './pages/SupportPage.jsx'
 import DeleteAccountPage from './pages/DeleteAccountPage.jsx'
 import DeepLinkHandler from './components/DeepLinkHandler.jsx'
@@ -37,6 +38,7 @@ createRoot(document.getElementById('root')).render(
         <Route path="/trick-list/:shareToken" element={<SharedTrickListPage />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="/privacy" element={<PrivacyPolicy onClose={() => window.history.back()} />} />
+        <Route path="/terms" element={<TermsOfService onClose={() => window.history.back()} />} />
         <Route path="/support" element={<SupportPage onClose={() => window.history.back()} />} />
         <Route path="/delete-account" element={<DeleteAccountPage />} />
         <Route path="*" element={<App />} />

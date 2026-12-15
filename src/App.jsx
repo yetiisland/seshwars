@@ -371,11 +371,6 @@ export default function App() {
   const profileAvatar = profile?.avatar_url || null
   const profileInitials = profile?.initials || ''
   const [showAdd, setShowAdd] = useState(false)
-  // Mirrors SpotDetail.jsx's own showEditForm — lets the mobile tab bar
-  // and desktop floating nav hide for Edit Spot the same way they already
-  // do for Drop a Spot (showAdd), even though Edit Spot's own portal
-  // already renders above both (LAYERS.SHEET).
-  const [isEditingSpot, setIsEditingSpot] = useState(false)
   const [showAuthPrompt, setShowAuthPrompt] = useState(false)
   const [showAuth, setShowAuth] = useState(false)
   const [showSearch, setShowSearch] = useState(false)
@@ -912,11 +907,8 @@ export default function App() {
             </div>
           )}
 
-          {/* Floating bottom nav pill — hidden for Drop a Spot/Edit Spot
-              the same way the mobile tab bar is, even though both already
-              render above it (LAYERS.SHEET vs. LAYERS.BOTTOM_NAV). */}
-          {!showAdd && !isEditingSpot && (
-            <div className="desktop-float-nav">
+          {/* Floating bottom nav pill */}
+          <div className="desktop-float-nav">
               {NAV_TABS.map(({ id, label, Icon }) => (
                 <div
                   key={id}
@@ -946,7 +938,6 @@ export default function App() {
                 </div>
               ))}
             </div>
-          )}
         </>
       ) : (
         <>
@@ -1088,8 +1079,7 @@ export default function App() {
               SpotPage.jsx, which rendered its own TabBar. Faded out (opacity
               + transform only, so its own position:fixed is untouched) while
               the on-screen keyboard is open, so it never sits on top of it. */}
-          {!showAdd && !isEditingSpot && (
-            <TabBar
+          <TabBar
               active={effectiveTab}
               onChange={handleTabChange}
               user={user}
@@ -1103,7 +1093,6 @@ export default function App() {
                 pointerEvents: isKeyboardOpen ? 'none' : 'auto',
               }}
             />
-          )}
 
           {toast && createPortal(
             <div style={{ position: 'fixed', top: 'calc(env(safe-area-inset-top, 0px) + 16px)', left: 16, right: 16, zIndex: LAYERS.TOAST, background: '#2a1e14', color: '#fff', padding: '12px 16px', borderRadius: 10, fontSize: 12, fontWeight: 700, textAlign: 'center', fontFamily: 'Barlow, sans-serif', boxShadow: '0 4px 16px rgba(0,0,0,0.3)', letterSpacing: 0.3 }}>
@@ -1151,7 +1140,6 @@ export default function App() {
             sheetPad={spotSheetPad}
             onSheetPad={setSpotSheetPad}
             userLocation={userLocation}
-            onEditingChange={setIsEditingSpot}
           />
         </div>
       )}

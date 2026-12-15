@@ -34,7 +34,6 @@ import useBlurOnScroll from '../hooks/useBlurOnScroll'
 import { validateSpotForm, friendlySaveErrorMessage } from '../lib/spotSaveValidation'
 import { LAYERS } from '../lib/layers'
 import { buildStaticMapUrl, clampStaticMapDimension, STATIC_MAP_ZOOM } from '../lib/staticMap'
-import CoverCropSheet from '../components/CoverCropSheet'
 import { coverCropStyle } from '../lib/coverCrop'
 
 const MAPBOX_TOKEN = import.meta.env.VITE_MAPBOX_TOKEN
@@ -54,7 +53,7 @@ function bustBadgeStyle(rating) {
   return { background: '#3D4454', color: '#FFFFFF', border: '1px solid #2e3344' }
 }
 
-const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, onBack, onEditSuccess, onSearch, user, onGoProfile, isHidden, onUnhidePress, onHidePress, sheetPad = 0, scrollToCommentId, userLocation, onEditingChange }, ref) {
+const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, onBack, onEditSuccess, onSearch, user, onGoProfile, isHidden, onUnhidePress, onHidePress, sheetPad = 0, scrollToCommentId, userLocation }, ref) {
   // ── Photo / hero state ────────────────────────────────────────
   const [photoIndex, setPhotoIndex] = useState(0)
   const [dragX, setDragX] = useState(0)
@@ -110,19 +109,10 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
   const [editPassword, setEditPassword] = useState('')
   const [authError, setAuthError] = useState('')
   const [showEditForm, setShowEditForm] = useState(false)
-  // Lets App.jsx hide the bottom nav (mobile tab bar and desktop floating
-  // pill) for as long as the edit form is open, same as it already does
-  // for Drop a Spot — the form itself already renders above the nav
-  // (LAYERS.SHEET), this just keeps the nav out of the DOM/tab order too.
-  useEffect(() => {
-    onEditingChange?.(showEditForm)
-    return () => { if (showEditForm) onEditingChange?.(false) }
-  }, [showEditForm, onEditingChange])
   const [editForm, setEditForm] = useState(null)
   const [editPhotos, setEditPhotos] = useState([])
   const [editCoverCrop, setEditCoverCrop] = useState(null)
   const [localCoverCrop, setLocalCoverCrop] = useState(null)
-  const [showHeroCropSheet, setShowHeroCropSheet] = useState(false)
   const [editSaving, setEditSaving] = useState(false)
   const [editPhotoError, setEditPhotoError] = useState('')
   const [editSaveProblems, setEditSaveProblems] = useState([])
@@ -645,24 +635,6 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
     onEditSuccess?.(data[0])
   }
 
-  const handleHeroCropSave = async (crop) => {
-    setShowHeroCropSheet(false)
-    setLocalCoverCrop(crop)
-    const { data, error } = await supabase
-      .from('spots')
-      .update({ cover_crop: crop })
-      .eq('id', spot.id)
-      .select()
-      .single()
-    if (error || !data) {
-      console.error('[SpotDetail] handleHeroCropSave failed:', error)
-      setLocalCoverCrop(spot.cover_crop ?? null)
-      return
-    }
-    mergeSpotIntoCache(data)
-    onEditSuccess?.(data)
-  }
-
   const handleReported = (reportType, customText) => {
     setLiveReport({ most_recent_report: reportType, most_recent_report_custom: customText || null })
     if (scrollAreaRef.current) scrollAreaRef.current.scrollTop = 0
@@ -867,21 +839,8 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
             )}
           </div>
 
-          {/* Top-right: crop (owner/admin) + hide/unhide + bookmark */}
+          {/* Top-right: hide/unhide + bookmark */}
           <div style={{ position: 'absolute', top: 10, right: 12, zIndex: LAYERS.PAGE_CONTENT + 10, display: 'flex', gap: 6 }}>
-            {(isOwner || isAdmin) && photos.length > 0 && (
-              <div
-                onClick={e => { e.stopPropagation(); setShowHeroCropSheet(true) }}
-                onTouchStart={e => e.stopPropagation()}
-                style={{ width: 34, height: 34, borderRadius: 6, background: '#f5e6e0', border: '1px solid #e8c0b0', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
-                title="Adjust cover crop"
-              >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#d4785a" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                  <rect x="3" y="3" width="18" height="18" rx="2" />
-                  <path d="M3 9h18M3 15h18M9 3v18M15 3v18" />
-                </svg>
-              </div>
-            )}
             {isHidden && user ? (
               <div
                 onClick={e => { e.stopPropagation(); setShowUnhideModal(true) }}
@@ -1753,14 +1712,6 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
           {creditError}
         </div>,
         document.body
-      )}
-      {showHeroCropSheet && (
-        <CoverCropSheet
-          photoUrl={photos[0]}
-          initialCrop={localCoverCrop}
-          onSave={handleHeroCropSave}
-          onClose={() => setShowHeroCropSheet(false)}
-        />
       )}
     </div>
   )

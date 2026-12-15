@@ -1,7 +1,6 @@
 import { useState, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { LAYERS } from '../lib/layers'
-import { PencilIcon, IconBox } from './Icons'
 import { coverCropStyle } from '../lib/coverCrop'
 import CoverCropSheet from './CoverCropSheet'
 
@@ -231,13 +230,7 @@ export default function PhotosSection({
   return (
     <div style={{ userSelect: 'none', WebkitUserSelect: 'none' }}>
 
-      {/* ── Header: COVER PHOTO label + ADJUST COVER icon button ── */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-        <div className="section-label" style={{ marginBottom: 0 }}>Cover Photo</div>
-        <IconBox onClick={() => setShowCropSheet(true)}>
-          <PencilIcon color="#d4785a" />
-        </IconBox>
-      </div>
+      <div className="section-label">Cover Photo</div>
 
       {/* ── Large cover photo (16:9, same radius/border as tiles) ── */}
       <div style={{ position: 'relative', marginBottom: 12 }}>
@@ -262,6 +255,15 @@ export default function PhotosSection({
             style={{ width: '100%', height: '100%', display: 'block', pointerEvents: 'none', userSelect: 'none', WebkitTouchCallout: 'none', ...coverCropStyle(coverCrop) }}
             onContextMenu={e => e.preventDefault()}
           />
+          <div
+            onClick={() => setShowCropSheet(true)}
+            style={{ position: 'absolute', bottom: 8, right: 8, width: 18, height: 18, borderRadius: '50%', background: '#FDF8F0', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', zIndex: LAYERS.PAGE_CONTENT + 3 }}
+          >
+            <svg width="8" height="8" viewBox="0 0 8 8" fill="none">
+              <path d="M3 1H1V3" stroke="#d4785a" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/>
+              <path d="M5 7H7V5" stroke="#d4785a" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/>
+            </svg>
+          </div>
         </div>
         <XButton onClick={e => { e.stopPropagation(); setPendingDeleteIdx(0) }} />
       </div>
