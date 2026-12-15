@@ -112,7 +112,7 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
   const [editForm, setEditForm] = useState(null)
   const [editPhotos, setEditPhotos] = useState([])
   const [editCoverCrop, setEditCoverCrop] = useState(null)
-  const [localCoverCrop, setLocalCoverCrop] = useState(null)
+  const [localCoverCrop, setLocalCoverCrop] = useState(() => spot.cover_crop ?? null)
   const [editSaving, setEditSaving] = useState(false)
   const [editPhotoError, setEditPhotoError] = useState('')
   const [editSaveProblems, setEditSaveProblems] = useState([])
@@ -470,7 +470,12 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
       credit_name: spot.credit_name || '',
       credit_url: spot.credit_url || '',
     })
-    setEditPhotos([...(spot.photos || [])])
+    const photos = [...(spot.photos || [])]
+    // Pre-seed the ref so the photos-change effect (which resets the crop
+    // when the user swaps the cover mid-edit) doesn't fire on the initial
+    // population and wipe out the crop we're about to set.
+    prevEditCoverRef.current = photos[0] ?? null
+    setEditPhotos(photos)
     setEditCoverCrop(spot.cover_crop ?? null)
     // An existing spot's own saved address/coordinates are the current
     // confirmed state of a real record, not an in-progress pick — treat
