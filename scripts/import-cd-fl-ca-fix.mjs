@@ -1010,7 +1010,6 @@ function writeHtmlAndOpen(data) {
   const html = buildHtmlReport(data)
   writeFileSync(HTML_FILE, html)
   console.log(`\nReport written: ${HTML_FILE}`)
-  try { execSync(`open "${HTML_FILE}"`) } catch {}
 }
 
 main().catch(err => {

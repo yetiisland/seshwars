@@ -459,7 +459,6 @@ async function main() {
     const html = buildHtml([], [], [], byState, byState)
     writeFileSync(REPORT_FILE, html)
     console.log(`Report: ${REPORT_FILE}`)
-    execSync(`open "${REPORT_FILE}"`)
     return
   }
 
@@ -627,7 +626,6 @@ async function main() {
   const html = buildHtml(deleted, keptForReview, photosMovedLog, byState, byStateAfter, recheckGroups, stillDups)
   writeFileSync(REPORT_FILE, html)
   console.log(`\nReport: ${REPORT_FILE}`)
-  execSync(`open "${REPORT_FILE}"`)
 }
 
 // ── HTML report ───────────────────────────────────────────────────────────────
