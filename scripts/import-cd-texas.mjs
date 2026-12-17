@@ -383,6 +383,44 @@ async function getUserId(admin) {
   return user.id
 }
 
+// Pre-insert live DB check — catches concurrent-run duplicates that bypass the in-memory dedup
+async function preInsertCheck(admin, park) {
+  const pad = 0.003 // ~300m in degrees
+  const lat = park.lat, lng = park.lng
+  const nName = normalizeForMatch(park.title)
+
+  // Distance check: bounding box query then haversine filter
+  const { data: nearby } = await admin
+    .from('spots')
+    .select('id, title, slug, latitude, longitude, address')
+    .eq('type', 'Skatepark')
+    .gte('latitude',  lat - pad).lte('latitude',  lat + pad)
+    .gte('longitude', lng - pad).lte('longitude', lng + pad)
+  for (const s of nearby || []) {
+    if (!s.latitude || !s.longitude) continue
+    const dist = haversineMeters(lat, lng, s.latitude, s.longitude)
+    if (dist <= 300) return { isDup: true, spot: s, rule: 'A-live', distance: Math.round(dist) }
+  }
+
+  // Name + state check: search by normalized title fragment
+  if (nName.length >= 4) {
+    const { data: named } = await admin
+      .from('spots')
+      .select('id, title, slug, address')
+      .eq('type', 'Skatepark')
+      .ilike('title', `%${park.title.split(' ').slice(0, 2).join('%')}%`)
+      .limit(20)
+    const aState = isValidTexasCoord(lat, lng) ? 'TX' : null
+    for (const s of named || []) {
+      const bState = s.address?.match(/,\s*TX\s+\d/) ? 'TX' : null
+      if (aState && bState && aState === bState && normalizeForMatch(s.title) === nName) {
+        return { isDup: true, spot: s, rule: 'B-live', distance: null }
+      }
+    }
+  }
+  return { isDup: false }
+}
+
 async function insertSpot(admin, park, userId) {
   const payload = {
     title:             park.title,
@@ -711,6 +749,15 @@ async function main() {
     if (DRY_RUN) {
       console.log(`    DRY RUN: would insert slug=${park.slug}`)
       park.action = 'dry-run'; saveData(data); continue
+    }
+
+    // Live DB re-check right before insert — prevents concurrent-run duplicates
+    const liveDup = await preInsertCheck(admin, park)
+    if (liveDup.isDup) {
+      console.log(`    SKIP (live dup Rule ${liveDup.rule}): "${liveDup.spot.title}" ~${liveDup.distance ?? '?'}m`)
+      park.action = 'skipped-dup'
+      park.matched_spot = { id: liveDup.spot.id, title: liveDup.spot.title, slug: liveDup.spot.slug, distance: liveDup.distance, rule: liveDup.rule }
+      saveData(data); cntSkippedDup++; continue
     }
 
     try {

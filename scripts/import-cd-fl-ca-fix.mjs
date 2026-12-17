@@ -893,6 +893,37 @@ async function main() {
       park.action = 'dry-run'; saveData(data); continue
     }
 
+    // Live DB re-check right before insert — prevents concurrent-run duplicates
+    {
+      const pad = 0.003 // ~300m
+      const { data: nearby } = await admin.from('spots').select('id,title,slug,latitude,longitude,address')
+        .eq('type', 'Skatepark')
+        .gte('latitude', park.lat - pad).lte('latitude', park.lat + pad)
+        .gte('longitude', park.lng - pad).lte('longitude', park.lng + pad)
+      let liveDup = null
+      for (const s of nearby || []) {
+        if (!s.latitude || !s.longitude) continue
+        const dist = haversineMeters(park.lat, park.lng, s.latitude, s.longitude)
+        if (dist <= 300) { liveDup = { spot: s, rule: 'A-live', distance: Math.round(dist) }; break }
+      }
+      if (!liveDup) {
+        const nName = normalizeForMatch(park.title)
+        const words = park.title.split(' ').slice(0, 2).join('%')
+        const { data: named } = await admin.from('spots').select('id,title,slug,address')
+          .eq('type', 'Skatepark').ilike('title', `%${words}%`).limit(20)
+        for (const s of named || []) {
+          const bState = isValidStateCoord(s.address?.match(/lat.*?(\d+\.\d+)/)?.[1], 0, park.state) ? park.state : null
+          if (normalizeForMatch(s.title) === nName) { liveDup = { spot: s, rule: 'B-live', distance: null }; break }
+        }
+      }
+      if (liveDup) {
+        console.log(`    SKIP (live dup Rule ${liveDup.rule}): "${liveDup.spot.title}" ~${liveDup.distance ?? '?'}m`)
+        park.action = 'skipped-dup'
+        park.matched_spot = { id: liveDup.spot.id, title: liveDup.spot.title, slug: liveDup.spot.slug, distance: liveDup.distance, rule: liveDup.rule }
+        saveData(data); cntSkippedDup++; continue
+      }
+    }
+
     // Insert
     try {
       const spot = await insertSpot(admin, park, userId)
