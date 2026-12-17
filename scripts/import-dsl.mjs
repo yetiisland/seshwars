@@ -26,6 +26,7 @@ import sharp from 'sharp'
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { skateparkTitle } from './lib/skatepark-title.mjs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -1159,14 +1160,16 @@ async function uploadFromDecision(shortcode, admin, userId, existingSpots) {
   console.log(`  Compressing ${buffers.length} photo(s)...`)
   const compressed = await Promise.all(buffers.map(b => compressImage(b)))
 
-  const title = decision.title
+  const type = decision.type || 'Street'
+  const rawTitle = decision.title
+  const title = /^skatepark$/i.test(type) ? skateparkTitle(rawTitle) : rawTitle
   const slug = slugify(title, Math.random().toString(36).slice(2, 6))
 
   const photoUrls = await uploadPhotos(admin, compressed)
 
   const payload = {
     title, slug,
-    type: decision.type || 'Street',
+    type,
     features: decision.features || [],
     bust_rating: decision.bust_rating || null,
     lighting: decision.lighting || null,

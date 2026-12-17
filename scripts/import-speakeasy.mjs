@@ -20,6 +20,7 @@
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { createClient } from '@supabase/supabase-js'
 import sharp from 'sharp'
+import { normalizeTitle, skateparkTitle } from './lib/skatepark-title.mjs'
 
 // ---------------------------------------------------------------------------
 // Env loading
@@ -81,26 +82,6 @@ function slugify(title, suffix = '') {
 }
 
 // ---------------------------------------------------------------------------
-// Title normalisation: decode entities, strip hyphens/dashes, title case
-// ---------------------------------------------------------------------------
-function normalizeTitle(raw) {
-  const decoded = raw
-    .replace(/&#8211;|&#x2013;|&ndash;/gi, '–')
-    .replace(/&#8212;|&#x2014;|&mdash;/gi, '—')
-    .replace(/&amp;/gi, '&')
-    .replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>')
-    .replace(/&nbsp;/gi, ' ')
-    .trim()
-  const stripped = decoded
-    .replace(/\s*[-–—]\s*/g, ' ')
-    .replace(/\s{2,}/g, ' ')
-    .trim()
-  return stripped
-    .split(' ')
-    .map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
-    .join(' ')
-}
 
 // ---------------------------------------------------------------------------
 // Fetch helpers
@@ -484,7 +465,7 @@ async function importOnePark({ parkUrl, admin, userId, existingSpots, skipUrls, 
     if (!rawTitle) throw new Error('Could not extract title from H1')
     if (!lat || !lng) throw new Error('Could not extract coordinates — no Google Maps embed found')
 
-    const title = normalizeTitle(rawTitle)
+    const title = skateparkTitle(normalizeTitle(rawTitle))
     result.title = title
     result.youtubeUrl = youtubeUrl
     result.status = status
@@ -820,7 +801,7 @@ async function main() {
     const { lat, lng, rawTitle, coverUrl, galleryUrls, lighting, lightsTime, youtubeUrl } = parsePage(html)
     if (!rawTitle || !lat || !lng) throw new Error('Missing title or coordinates')
 
-    const title = normalizeTitle(rawTitle)
+    const title = skateparkTitle(normalizeTitle(rawTitle))
     const description = (lighting === 'Lights' && lightsTime) ? `Lights on till ${lightsTime}.` : ''
     const slug = existingSpot.slug
 

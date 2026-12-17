@@ -17,6 +17,7 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs'
 import { execSync } from 'node:child_process'
 import { createClient } from '@supabase/supabase-js'
+import { normalizeTitle, titleForSpot } from './lib/skatepark-title.mjs'
 
 // ── Env ───────────────────────────────────────────────────────────────────────
 function loadEnvFile(path) {
@@ -66,39 +67,6 @@ function slugify(title, suffix = '') {
   return suffix ? `${base}-${suffix}` : base
 }
 
-function normalizeTitle(raw) {
-  const decoded = raw
-    .replace(/&#8211;|&#x2013;|&ndash;/gi, ' ')
-    .replace(/&#8212;|&#x2014;|&mdash;/gi, ' ')
-    .replace(/&amp;/gi, '&')
-    .replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>')
-    .replace(/&nbsp;/gi, ' ')
-    .trim()
-  return decoded
-    .replace(/\s*[-–—]\s*/g, ' ')
-    .replace(/\s{2,}/g, ' ')
-    .trim()
-    .split(' ')
-    .filter(Boolean)
-    .map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
-    .join(' ')
-}
-
-// Returns title-cased name; if name is too generic, returns "<City> Skatepark"
-function titleForSpot(rawName, city) {
-  const title = normalizeTitle(rawName)
-  const core = title.toLowerCase()
-    .replace(/\bskate\s+park\b/g, '')
-    .replace(/\bskatepark\b/g, '')
-    .replace(/\bpark\b/g, '')
-    .replace(/\bthe\b/g, '')
-    .replace(/\bsk8\b/g, '')
-    .replace(/[^a-z0-9]/g, '')
-    .trim()
-  if (!core || core.length < 2) return normalizeTitle(`${city} Skatepark`)
-  return title
-}
 
 function haversineMeters(lat1, lon1, lat2, lon2) {
   const R = 6371000
