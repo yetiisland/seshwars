@@ -102,7 +102,7 @@ const STATE_INFO = {
   UT: { name:'Utah',            driveFolder:'Utah',             latMin:37.0,latMax:42.1,lngMin:-114.1,lngMax:-109.0, patterns:['utah'] },
   VT: { name:'Vermont',         driveFolder:'Vermont',          latMin:42.7,latMax:45.1,lngMin:-73.5,lngMax:-71.5, patterns:['vermont'] },
   VA: { name:'Virginia',        driveFolder:'Virginia',         latMin:36.5,latMax:39.5,lngMin:-83.7,lngMax:-75.2, patterns:['virginia'], excludePatterns:['west-virginia'] },
-  WA: { name:'Washington',      driveFolder:'Washington',       latMin:45.5,latMax:49.1,lngMin:-124.9,lngMax:-116.9, patterns:['washington'], excludePatterns:['washington-dc'] },
+  WA: { name:'Washington',      driveFolder:'Washington',       latMin:45.5,latMax:49.1,lngMin:-124.9,lngMax:-116.9, patterns:['washington'], excludePatterns:['washington-dc','washington-d-c','district-of-columbia'] },
   WV: { name:'West Virginia',   driveFolder:'West Virginia',    latMin:37.2,latMax:40.6,lngMin:-82.7,lngMax:-77.7, patterns:['west-virginia'] },
   WI: { name:'Wisconsin',       driveFolder:'Wisconsin',        latMin:42.5,latMax:47.1,lngMin:-92.9,lngMax:-86.2, patterns:['wisconsin'] },
   WY: { name:'Wyoming',         driveFolder:'Wyoming',          latMin:41.0,latMax:45.1,lngMin:-111.1,lngMax:-104.1, patterns:['wyoming'] },
@@ -206,8 +206,9 @@ async function discoverStateGuideUrls() {
     const url  = m[1].replace('://concretedisciples.com', '://www.concretedisciples.com')
     const slug = m[2].toLowerCase()
     if (/^(submit|contact|about|category|page|feed|wp-)/.test(slug)) continue
-    const matchesAny = STATE.patterns.some(p => slug.includes(p))
-    const excluded   = (STATE.excludePatterns || []).some(p => slug.includes(p))
+    const wordMatch  = p => new RegExp(`(?:^|-)${p.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}(?:-|$)`).test(slug)
+    const matchesAny = STATE.patterns.some(wordMatch)
+    const excluded   = (STATE.excludePatterns || []).some(wordMatch)
     if (matchesAny && !excluded) found.add(url)
   }
   const urls = [...found]
@@ -352,13 +353,13 @@ async function collectRegion(regionUrl) {
 // ── Geocoding ─────────────────────────────────────────────────────────────────
 async function forwardGeocode(query) {
   const url = `https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(query)}.json` +
-    `?access_token=${MAPBOX_TOKEN}&country=US&types=address,poi&limit=1`
+    `?access_token=${MAPBOX_TOKEN}&country=US&types=address,poi,street&limit=1`
   const res  = await fetch(url)
   const json = await res.json()
   const feat = json.features?.[0]
   if (!feat) return null
   const types = feat.place_type || []
-  if (!types.some(t => ['address', 'poi'].includes(t))) return null
+  if (!types.some(t => ['address', 'poi', 'street'].includes(t))) return null
   const [lng, lat] = feat.center
   if (!isValidCoord(lat, lng)) return null
   return { lat, lng, formattedAddress: feat.place_name }
