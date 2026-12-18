@@ -35,6 +35,7 @@ import { validateSpotForm, friendlySaveErrorMessage } from '../lib/spotSaveValid
 import { LAYERS } from '../lib/layers'
 import { buildStaticMapUrl, clampStaticMapDimension, STATIC_MAP_ZOOM } from '../lib/staticMap'
 import { coverCropStyle } from '../lib/coverCrop'
+import { PIN_ANCHOR } from '../lib/pinConfig'
 
 const MAPBOX_TOKEN = import.meta.env.VITE_MAPBOX_TOKEN
 const MAX_PHOTO_BYTES = 25 * 1024 * 1024
@@ -1217,7 +1218,7 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
             scrollZoom={true}
             touchZoomRotate={true}
           >
-            <Marker longitude={spot.longitude} latitude={spot.latitude} anchor="bottom">
+            <Marker longitude={spot.longitude} latitude={spot.latitude} anchor={PIN_ANCHOR}>
               <svg width="24" height="29" viewBox="0 0 20 24" fill="none" style={{ filter: 'drop-shadow(0 2px 5px rgba(0,0,0,0.5))' }}>
                 <path d="M10 0C4.5 0 0 4.5 0 10C0 13.5 2 16.5 10 24C18 16.5 20 13.5 20 10C20 4.5 15.5 0 10 0Z" fill="#d4785a" />
                 <circle cx="10" cy="10" r="4" fill="#fff" />
@@ -1391,7 +1392,7 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
                 >
                   <NavigationControl position="top-right" showCompass={false} />
                   {editAddr.latitude != null && editAddr.longitude != null && (
-                    <Marker longitude={editAddr.longitude} latitude={editAddr.latitude} anchor="bottom" draggable onDragEnd={e => { const { lng, lat } = e.lngLat; editAddr.handlePinMove(lat, lng) }}>
+                    <Marker longitude={editAddr.longitude} latitude={editAddr.latitude} anchor={PIN_ANCHOR} draggable onDragEnd={e => { const { lng, lat } = e.lngLat; editAddr.handlePinMove(lat, lng) }}>
                       <svg width="20" height="24" viewBox="0 0 20 24" fill="none" style={{ filter: 'drop-shadow(0 2px 5px rgba(0,0,0,0.4))' }}>
                         <path d="M10 0C4.5 0 0 4.5 0 10C0 13.5 2 16.5 10 24C18 16.5 20 13.5 20 10C20 4.5 15.5 0 10 0Z" fill="#d4785a" />
                         <circle cx="10" cy="10" r="4" fill="#fff" />

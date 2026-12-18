@@ -17,6 +17,7 @@ import { validateSpotForm, friendlySaveErrorMessage } from '../lib/spotSaveValid
 import useBlurOnScroll from '../hooks/useBlurOnScroll'
 import { isAdminUser } from '../lib/admin'
 import { normalizeCreditUrl } from '../lib/spotCredit'
+import { PIN_ANCHOR } from '../lib/pinConfig'
 
 const MAPBOX_TOKEN = import.meta.env.VITE_MAPBOX_TOKEN
 const DRAFT_KEY = 'seshwars_spot_draft'
@@ -462,7 +463,7 @@ export default function AddSpot({ onClose, onSuccess, user, onGoProfile, userLoc
             >
               <NavigationControl position="top-right" showCompass={false} />
               {addr.latitude != null && addr.longitude != null && (
-                <Marker longitude={addr.longitude} latitude={addr.latitude} anchor="bottom" draggable onDragEnd={e => { const { lng, lat } = e.lngLat; addr.handlePinMove(lat, lng) }}>
+                <Marker longitude={addr.longitude} latitude={addr.latitude} anchor={PIN_ANCHOR} draggable onDragEnd={e => { const { lng, lat } = e.lngLat; addr.handlePinMove(lat, lng) }}>
                   <svg width="20" height="24" viewBox="0 0 20 24" fill="none" style={{ filter: 'drop-shadow(0 2px 5px rgba(0,0,0,0.4))' }}>
                     <path d="M10 0C4.5 0 0 4.5 0 10C0 13.5 2 16.5 10 24C18 16.5 20 13.5 20 10C20 4.5 15.5 0 10 0Z" fill="#d4785a" />
                     <circle cx="10" cy="10" r="4" fill="#fff" />

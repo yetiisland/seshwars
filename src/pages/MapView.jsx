@@ -5,6 +5,7 @@ import FiltersModal from '../components/FiltersModal'
 import SpotCard from '../components/SpotCard'
 import { SHOP_STYLE } from '../lib/spotFields'
 import { LAYERS } from '../lib/layers'
+import { PIN_ANCHOR } from '../lib/pinConfig'
 import SatelliteToggle from '../components/SatelliteToggle'
 
 const MAPBOX_TOKEN = import.meta.env.VITE_MAPBOX_TOKEN
@@ -35,8 +36,8 @@ export function getSpotPinColors(spot) {
 // registered once per unique (fill,stroke) combo as a Mapbox GL icon image
 // so hundreds of spots can render as a single native symbol layer instead
 // of one React <Marker> DOM node each (see MapView's pinVariants/
-// ensurePinIcons). The selected/highlighted pin stays a real <Marker> with
-// the actual SpotPin SVG — only that one ever needs the bigger glow style.
+// ensurePinIcons). Selected/highlighted pins scale up via data-driven
+// icon-size on the same layer — no separate Marker needed.
 const PIN_VIEWBOX_W = 20
 const PIN_VIEWBOX_H = 24
 const PIN_DISPLAY_H = 28 // matches SpotPin's unselected `size`
@@ -55,6 +56,9 @@ const PIN_PAD_BOTTOM = 10
 // PIN_SHARPNESS cancels out against the matching pixelRatio passed to
 // map.addImage, leaving just the display-to-viewBox scale.
 const PIN_LOGICAL_SCALE = PIN_DISPLAY_H / PIN_VIEWBOX_H
+// Selected pin is 36 px tall; unselected is 28 px. icon-offset scales by
+// icon-size automatically, so the tip stays at the coordinate at both sizes.
+const PIN_SELECTED_SCALE = 36 / 28
 
 function pinVariantId(fill, stroke) {
   return `pin_${fill.replace('#', '')}_${stroke.replace('#', '')}`
@@ -146,26 +150,38 @@ const clusterCountLayer = {
   paint: { 'text-color': '#ffffff' },
 }
 
-// Base filter for individually-visible (unclustered) spots — the selected/
-// highlighted spot id(s) are excluded per-render below (that one spot stays
-// a React <Marker> instead) so the layer icon doesn't show underneath it.
-function spotPinsLayer(excludedIds) {
+// All unclustered spots render on this single symbol layer.
+// Selected/highlighted pins scale up via data-driven icon-size; because
+// icon-offset also scales with icon-size, the tip stays exactly at the
+// coordinate at every scale — no Marker race condition, no duplicate pin.
+function spotPinsLayer(selectedId, highlightedId) {
+  let iconSize = 1
+  if (selectedId != null && highlightedId != null) {
+    iconSize = ['case',
+      ['==', ['get', 'id'], selectedId], PIN_SELECTED_SCALE,
+      ['==', ['get', 'id'], highlightedId], PIN_SELECTED_SCALE,
+      1,
+    ]
+  } else if (selectedId != null) {
+    iconSize = ['case', ['==', ['get', 'id'], selectedId], PIN_SELECTED_SCALE, 1]
+  } else if (highlightedId != null) {
+    iconSize = ['case', ['==', ['get', 'id'], highlightedId], PIN_SELECTED_SCALE, 1]
+  }
   return {
     id: 'spot-pins',
     type: 'symbol',
     source: 'spots',
-    filter: excludedIds.length === 0
-      ? ['!', ['has', 'point_count']]
-      : ['all', ['!', ['has', 'point_count']], ['!', ['in', ['get', 'id'], ['literal', excludedIds]]]],
+    filter: ['!', ['has', 'point_count']],
     layout: {
       'icon-image': ['get', 'pinVariant'],
-      'icon-size': 1,
-      'icon-anchor': 'bottom',
-      // Compensates for the bottom padding added in makePinIconData — the
-      // icon's padded bounding box now extends PIN_PAD_BOTTOM past the
-      // pin's true tip, so shift it back up by that same amount (in icon
-      // pixels) to keep it anchored at the real coordinate.
-      'icon-offset': [0, -(PIN_PAD_BOTTOM * PIN_LOGICAL_SCALE)],
+      'icon-size': iconSize,
+      'icon-anchor': PIN_ANCHOR,
+      // The canvas has PIN_PAD_BOTTOM units of padding below the pin tip.
+      // Positive y shifts the icon downward in screen space, moving the
+      // padded bottom edge down so the tip lands on the coordinate.
+      // icon-offset scales with icon-size, so the tip stays at the
+      // coordinate at both unselected (1×) and selected (PIN_SELECTED_SCALE×).
+      'icon-offset': [0, PIN_PAD_BOTTOM * PIN_LOGICAL_SCALE],
       'icon-allow-overlap': true,
       'icon-ignore-placement': true,
     },
@@ -516,17 +532,9 @@ function MapView({ spots, saved, onSavePress, onSpotClick, onAddSpot, userLocati
 
   const mapStyle = satellite ? STYLE_SAT : baseStyle
 
-  // Spot(s) that stay a real <Marker> (selected peek-card pin, and/or a
-  // separately highlighted one e.g. from a notification deep link) instead
-  // of the native layer icon — deduped, so the layer filter below excludes
-  // both the layer rendering the icon AND the Marker double-rendering it.
-  const excludedPinIds = []
-  if (selected?.id != null) excludedPinIds.push(String(selected.id))
-  if (highlightedSpotId != null && String(highlightedSpotId) !== excludedPinIds[0]) excludedPinIds.push(String(highlightedSpotId))
-
-  const spotPinsLayerSpec = spotPinsLayer(excludedPinIds)
-
-  const excludedPinSpots = filtered.filter(s => excludedPinIds.includes(String(s.id)))
+  const selectedPinId    = selected?.id    != null ? String(selected.id)      : null
+  const highlightedPinId = highlightedSpotId != null ? String(highlightedSpotId) : null
+  const spotPinsLayerSpec = spotPinsLayer(selectedPinId, highlightedPinId)
 
   const btnStyle = (active) => ({
     display: 'flex', alignItems: 'center', gap: 5,
@@ -573,24 +581,6 @@ function MapView({ spots, saved, onSavePress, onSpotClick, onAddSpot, userLocati
             </Marker>
           )}
 
-          {/* Every unclustered spot pin renders natively via the spot-pins
-              symbol layer above (one GeoJSON source, no per-spot DOM) — the
-              only pin(s) still a real <Marker> are the selected/highlighted
-              one(s), which need the bigger SpotPin SVG glow style a static
-              icon image can't do. isActive still gates this (cheap — at
-              most 2 markers, but matches MapView staying idle while hidden). */}
-          {isActive && excludedPinSpots.map(spot => spot.longitude && spot.latitude ? (
-            <Marker
-              key={spot.id}
-              longitude={spot.longitude}
-              latitude={spot.latitude}
-              anchor="bottom"
-              onClick={e => { e.originalEvent.stopPropagation(); handlePinClick(spot) }}
-              style={{ overflow: 'visible' }}
-            >
-              <SpotPin {...getSpotPinColors(spot)} selected />
-            </Marker>
-          ) : null)}
         </Map>
 
         {/* Filters row — top */}
