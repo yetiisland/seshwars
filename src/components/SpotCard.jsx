@@ -1,7 +1,7 @@
 import { memo } from 'react'
 import { BookmarkIcon, ArrowIcon, MultiSpotIcon, SunIcon } from './Icons'
 import TagsRow from './TagsRow'
-import { transformImageUrl } from '../utils/imageUrl'
+import { spotThumbUrl } from '../lib/spotThumb'
 import { SHOP_STYLE } from '../lib/spotFields'
 import { LAYERS } from '../lib/layers'
 import SpotCoverImage from './SpotCoverImage'
@@ -50,7 +50,7 @@ function SpotCard({ spot, saved, onSavePress, onClick, highlighted, onHidePress,
       <div className="spot-card-img">
         {spot.photos?.[0] ? (
           <img
-            src={transformImageUrl(spot.photos[0], 400)}
+            src={spotThumbUrl(spot.photos[0], spot.cover_crop)}
             alt={spot.title}
             width="800"
             height="450"
