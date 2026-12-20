@@ -7,6 +7,8 @@ import { SHOP_STYLE } from '../lib/spotFields'
 import { LAYERS } from '../lib/layers'
 import { PIN_ANCHOR } from '../lib/pinConfig'
 import SatelliteToggle from '../components/SatelliteToggle'
+import { supabase } from '../lib/supabase'
+import { isPreviewOn } from '../lib/featureFlags'
 
 const MAPBOX_TOKEN = import.meta.env.VITE_MAPBOX_TOKEN
 const FALLBACK = { longitude: -104.9903, latitude: 39.7392, zoom: 13 }
@@ -202,6 +204,11 @@ function MapView({ spots, saved, onSavePress, onSpotClick, onAddSpot, userLocati
   const mapRef = useRef()
   const regionFitRef = useRef(null)
 
+  // [FLAG] Bbox loading — accumulates spots as map pans/zooms
+  const bboxCacheRef = useRef({}) // spotId -> spot
+  const [bboxGeneration, setBboxGeneration] = useState(0)
+  const bboxDebounceRef = useRef(null)
+
   useEffect(() => {
     const handler = () => setIsDesktop(window.innerWidth >= 769)
     window.addEventListener('resize', handler)
@@ -348,7 +355,22 @@ function MapView({ spots, saved, onSavePress, onSpotClick, onAddSpot, userLocati
     onFiltersChange?.(next)
   }
   const handleDistanceChange = (d) => { onDistanceChange?.(d) }
-  const filtered = spots.filter(s => {
+
+  // [FLAG] Merge bbox-loaded spots with the globally loaded set.
+  // bbox cache only has public+approved spots; the global `spots` prop may
+  // include the user's own private/unlisted spots — global takes precedence.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const effectiveSpots = useMemo(() => {
+    if (!isPreviewOn()) return spots
+    const m = {}
+    for (const s of spots) m[s.id] = s
+    for (const s of Object.values(bboxCacheRef.current)) {
+      if (!m[s.id]) m[s.id] = s
+    }
+    return Object.values(m)
+  }, [spots, bboxGeneration])
+
+  const filtered = effectiveSpots.filter(s => {
     if (activeFilters.includes('All') || activeFilters.length === 0) return true
     const _TYPES = new Set(['Street', 'DIY', 'Skatepark', 'Skate Shop'])
     const _BUSTS = new Set(['No Bust', 'Medium Bust', 'Bust', 'Weekends Only', 'Weekdays Only'])
@@ -461,12 +483,50 @@ function MapView({ spots, saved, onSavePress, onSpotClick, onAddSpot, userLocati
   // the onError fallback below) can override it, so re-apply on every
   // 'style.load' too. Attached inside onLoad (not a ref-polling effect) so
   // there's no race with when mapRef.current becomes available.
+  const fetchBboxSpots = useCallback(async () => {
+    if (!isPreviewOn()) return
+    const map = mapRef.current?.getMap()
+    if (!map) return
+    const bounds = map.getBounds()
+    const t0 = performance.now()
+    const { data, error } = await supabase.rpc('spots_in_bbox', {
+      lat_min: bounds.getSouth(),
+      lat_max: bounds.getNorth(),
+      lng_min: bounds.getWest(),
+      lng_max: bounds.getEast(),
+    })
+    if (error) {
+      if (error.code !== '42P01' && !error.message?.includes('does not exist')) {
+        console.error('[bbox] RPC error:', error)
+      }
+      return
+    }
+    if (!data?.length) return
+    let added = 0
+    for (const s of data) {
+      if (!bboxCacheRef.current[s.id]) { bboxCacheRef.current[s.id] = s; added++ }
+    }
+    if (import.meta.env.DEV) {
+      const ms = Math.round(performance.now() - t0)
+      const kb = Math.round(JSON.stringify(data).length / 1024 * 10) / 10
+      console.log(`[bbox] ${data.length} spots in ${ms}ms · ${kb}KB · ${added} new in view`)
+    }
+    if (added > 0) setBboxGeneration(g => g + 1)
+  }, [])
+
+  const handleMapMoveEnd = useCallback(() => {
+    clearTimeout(bboxDebounceRef.current)
+    bboxDebounceRef.current = setTimeout(fetchBboxSpots, 500)
+  }, [fetchBboxSpots])
+
   const handleMapLoad = useCallback((e) => {
     const map = e.target
     map.setProjection('mercator')
     map.on('style.load', () => map.setProjection('mercator'))
     updateUnclusteredIds()
-  }, [updateUnclusteredIds])
+    // Initial bbox load when map first becomes ready
+    if (isPreviewOn()) setTimeout(fetchBboxSpots, 100)
+  }, [updateUnclusteredIds, fetchBboxSpots])
 
   const handlePinClick = useCallback((spot) => {
     if (!showPeekCard) {
@@ -556,6 +616,7 @@ function MapView({ spots, saved, onSavePress, onSpotClick, onAddSpot, userLocati
           ref={mapRef}
           {...viewState}
           onMove={e => { _savedViewState = e.viewState; setViewState(e.viewState) }}
+          onMoveEnd={handleMapMoveEnd}
           onClick={handleMapClick}
           onMouseEnter={handleClusterMouseEnter}
           onMouseLeave={handleClusterMouseLeave}

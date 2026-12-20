@@ -57,3 +57,17 @@ configuring APNs/FCM credentials in the Supabase secrets — see docs/PUSH_SETUP
 **What unlocks after running:**
 - [FLAG] Device token registered on login for native iOS/Android builds
 - send-push Edge Function can look up tokens and dispatch APNs/FCM notifications
+
+---
+
+## Part 7 — Bbox Spot Index + RPC
+
+**File:** `supabase/migrations/20261220000004_spots_bbox_index.sql`
+
+Creates a composite index on `(latitude, longitude)` for public+approved spots
+and an RPC `spots_in_bbox(lat_min, lat_max, lng_min, lng_max)` returning up to
+500 spots within a bounding box. Used by the [FLAG] map-area loader in MapView.
+
+**What unlocks after running:**
+- [FLAG] Map panning/zooming fires bbox queries that augment the global spot index
+- Faster map load in areas with many spots once 10k+ spots are in the database
