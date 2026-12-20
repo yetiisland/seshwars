@@ -21,6 +21,8 @@ import { LAYERS } from '../lib/layers'
 import { TrickListIcon, ProfileIcon, HiddenEyeIcon } from '../components/Icons'
 import { transformImageUrl } from '../utils/imageUrl'
 import { openLocationSettings } from '../lib/locationSettings'
+import { isAdminUser } from '../lib/admin'
+import { isPreviewOn, setPreviewOn } from '../lib/featureFlags'
 
 const BOTTOM_PAD = 'calc(80px + env(safe-area-inset-bottom))'
 
@@ -155,6 +157,7 @@ export default function ProfileView({ user, spots, onAddSpot, showNav = true, on
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
   const [showDeleteAccountPage, setShowDeleteAccountPage] = useState(false)
   const [showSettingsSheet, setShowSettingsSheet] = useState(false)
+  const [previewOn, setPreviewOnState] = useState(() => isPreviewOn())
   const [showHiddenSpots, setShowHiddenSpots] = useState(false)
   const [unhideTarget, setUnhideTarget] = useState(null)
   const [showUnhideConfirm, setShowUnhideConfirm] = useState(false)
@@ -1105,6 +1108,26 @@ export default function ProfileView({ user, spots, onAddSpot, showNav = true, on
                       <path d="M1 1L7 7L1 13" stroke="#d4785a" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
                     </svg>
                   </div>
+                  {isAdminUser(user) && (
+                    <>
+                      <div className="section-label" style={{ marginTop: 8 }}>Developer</div>
+                      <div
+                        style={{ background: '#FFFFFF', border: '1px solid #EAD8C8', borderRadius: 10, padding: '12px 14px', marginBottom: 16, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}
+                      >
+                        <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-primary)' }}>Preview new features</span>
+                        <div
+                          onClick={() => {
+                            const next = !previewOn
+                            setPreviewOn(next)
+                            setPreviewOnState(next)
+                          }}
+                          style={{ width: 44, height: 26, borderRadius: 13, background: previewOn ? '#d4785a' : '#D0C4B8', cursor: 'pointer', position: 'relative', flexShrink: 0, transition: 'background 0.2s' }}
+                        >
+                          <div style={{ position: 'absolute', top: 3, left: previewOn ? 21 : 3, width: 20, height: 20, borderRadius: '50%', background: '#fff', boxShadow: '0 1px 3px rgba(0,0,0,0.25)', transition: 'left 0.2s' }} />
+                        </div>
+                      </div>
+                    </>
+                  )}
                   <div className="divider" style={{ margin: '16px 0' }} />
                   <button
                     className="btn-salmon"

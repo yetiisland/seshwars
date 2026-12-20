@@ -8,7 +8,8 @@
     }
   ],
   "rewrites": [
+    { "source": "/sitemap.xml", "destination": "/api/sitemap" },
     { "source": "/spot/:slug", "destination": "/api/spot/:slug" },
-    { "source": "/((?!api/|.well-known/).*)", "destination": "/index.html" }
+    { "source": "/((?!api/|.well-known/|robots\\.txt|sitemap\\.xml).*)", "destination": "/index.html" }
   ]
 }
