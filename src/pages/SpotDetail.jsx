@@ -36,6 +36,8 @@ import { LAYERS } from '../lib/layers'
 import { buildStaticMapUrl, clampStaticMapDimension, STATIC_MAP_ZOOM } from '../lib/staticMap'
 import { coverCropStyle } from '../lib/coverCrop'
 import { PIN_ANCHOR } from '../lib/pinConfig'
+import { isPreviewOn } from '../lib/featureFlags'
+import CommunityPhotoModal from '../components/CommunityPhotoModal'
 
 const MAPBOX_TOKEN = import.meta.env.VITE_MAPBOX_TOKEN
 const MAX_PHOTO_BYTES = 25 * 1024 * 1024
@@ -160,6 +162,11 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
   const [modStatus, setModStatus] = useState(spot.moderation_status || 'approved')
   const scrollAreaRef = useRef()
 
+  // ── Community photos ──────────────────────────────────────────
+  const [communityPhotos, setCommunityPhotos] = useState([])
+  const [communityPhotosAvailable, setCommunityPhotosAvailable] = useState(false)
+  const [showAddCommunityPhoto, setShowAddCommunityPhoto] = useState(false)
+
   // Computed here (not read off spot.distance) so it never depends on
   // which source the spot object came from — router-state (has it,
   // computed client-side) or a fresh Supabase row (never has it, since
@@ -170,7 +177,39 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
     return parseFloat(haversineDistance(userLocation.latitude, userLocation.longitude, spot.latitude, spot.longitude).toFixed(1))
   }, [userLocation, spot.latitude, spot.longitude])
 
-  const photos = spot.photos || []
+  const ownerPhotos = spot.photos || []
+
+  // Load approved community photos; detect if the table exists yet.
+  useEffect(() => {
+    let cancelled = false
+    async function load() {
+      const { data, error } = await supabase
+        .from('spot_community_photos')
+        .select('photo_url')
+        .eq('spot_id', spot.id)
+        .eq('moderation_status', 'approved')
+        .order('created_at', { ascending: true })
+      if (cancelled) return
+      if (error) {
+        // 42P01 = relation does not exist — table not migrated yet
+        if (error.code === '42P01' || error.message?.includes('does not exist')) {
+          setCommunityPhotosAvailable(false)
+        }
+        return
+      }
+      setCommunityPhotosAvailable(true)
+      setCommunityPhotos(data || [])
+    }
+    load()
+    return () => { cancelled = true }
+  }, [spot.id])
+
+  const photos = useMemo(
+    () => [...ownerPhotos, ...communityPhotos.map((c) => c.photo_url)],
+    [ownerPhotos, communityPhotos]
+  )
+  const showAddTile = isPreviewOn() && communityPhotosAvailable && !!user && spot.visibility === 'public'
+  const totalSlides = photos.length + (showAddTile ? 1 : 0)
 
   // Keep localCoverCrop in sync with spot.cover_crop from the server.
   // A hero-crop save writes through to the cache, so this effect also
@@ -317,7 +356,7 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
     setDragX(0)
   }
   const onPhotoTouchMove = (e) => {
-    if (touchStartX.current === null || photos.length <= 1) return
+    if (touchStartX.current === null || totalSlides <= 1) return
     const dx = e.touches[0].clientX - touchStartX.current
     const dy = e.touches[0].clientY - touchStartY.current
     if (!dragging.current) {
@@ -330,9 +369,17 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
     if (touchStartX.current === null) return
     const THRESH = 55
     let newIdx = photoIndex
-    if (dragX < -THRESH && photoIndex < photos.length - 1) newIdx++
+    if (dragX < -THRESH && photoIndex < totalSlides - 1) newIdx++
     else if (dragX > THRESH && photoIndex > 0) newIdx--
     const wasTap = !dragging.current && Math.abs(dragX) < 8
+    const isOnAddTile = showAddTile && photoIndex === photos.length
+    if (wasTap && isOnAddTile) {
+      if (user) setShowAddCommunityPhoto(true)
+      setDragX(0)
+      touchStartX.current = null
+      dragging.current = false
+      return
+    }
     if (wasTap && photos.length > 0) {
       setLightboxIndex(photoIndex)
       resetLbZoom()
@@ -804,6 +851,8 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
             // desktop/mouse users could never open it. This click handler is
             // the desktop path; onPhotoTouchEnd still handles the mobile tap
             // (and swipe) gesture unchanged.
+            const isOnAddTile = showAddTile && photoIndex === photos.length
+            if (isOnAddTile) { if (user) setShowAddCommunityPhoto(true); return }
             if (photos.length > 0) {
               setLightboxIndex(photoIndex)
               resetLbZoom()
@@ -811,19 +860,55 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
             }
           }}
         >
-          {photos.length > 0 ? (
-            photos.map((photo, i) => (
-              <div key={i} style={{
-                position: 'absolute', inset: 0,
-                transform: `translateX(calc(${(i - photoIndex) * 100}% + ${dragX}px))`,
-                transition: transitioning ? 'transform 0.28s cubic-bezier(0.25,0.1,0.25,1)' : 'none',
-                willChange: 'transform',
-              }}>
-                <img src={transformImageUrl(photo, 1000)} alt={spot.title} width="800" height="600" loading="eager" fetchPriority="high" decoding="async" style={{ width: '100%', height: '100%', userSelect: 'none', WebkitTouchCallout: 'none', pointerEvents: 'none', display: 'block', ...(i === 0 ? coverCropStyle(localCoverCrop) : { objectFit: 'cover' }) }} draggable={false} onContextMenu={e => e.preventDefault()} />
-              </div>
-            ))
+          {photos.length > 0 || showAddTile ? (
+            <>
+              {photos.map((photo, i) => (
+                <div key={i} style={{
+                  position: 'absolute', inset: 0,
+                  transform: `translateX(calc(${(i - photoIndex) * 100}% + ${dragX}px))`,
+                  transition: transitioning ? 'transform 0.28s cubic-bezier(0.25,0.1,0.25,1)' : 'none',
+                  willChange: 'transform',
+                }}>
+                  <img src={transformImageUrl(photo, 1000)} alt={spot.title} width="800" height="600" loading="eager" fetchPriority="high" decoding="async" style={{ width: '100%', height: '100%', userSelect: 'none', WebkitTouchCallout: 'none', pointerEvents: 'none', display: 'block', ...(i === 0 ? coverCropStyle(localCoverCrop) : { objectFit: 'cover' }) }} draggable={false} onContextMenu={e => e.preventDefault()} />
+                </div>
+              ))}
+              {showAddTile && (
+                <div style={{
+                  position: 'absolute', inset: 0,
+                  transform: `translateX(calc(${(photos.length - photoIndex) * 100}% + ${dragX}px))`,
+                  transition: transitioning ? 'transform 0.28s cubic-bezier(0.25,0.1,0.25,1)' : 'none',
+                  willChange: 'transform',
+                  background: '#FDF8F0', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 10, cursor: 'pointer',
+                }}>
+                  <svg width="36" height="36" viewBox="0 0 24 24" fill="none">
+                    <circle cx="12" cy="12" r="3.5" stroke="#d4785a" strokeWidth="1.5" />
+                    <path d="M9 3H7L5 6H3C2 6 1 7 1 8V18C1 19 2 20 3 20H21C22 20 23 19 23 18V8C23 7 22 6 21 6H19L17 3H9Z" stroke="#d4785a" strokeWidth="1.5" strokeLinejoin="round" />
+                    <line x1="12" y1="10" x2="12" y2="14" stroke="#d4785a" strokeWidth="1.4" strokeLinecap="round" />
+                    <line x1="10" y1="12" x2="14" y2="12" stroke="#d4785a" strokeWidth="1.4" strokeLinecap="round" />
+                  </svg>
+                  <span style={{ fontSize: 12, fontWeight: 700, color: '#d4785a', letterSpacing: 0.5, textAlign: 'center', padding: '0 20px' }}>Got photos of this spot? Add yours</span>
+                </div>
+              )}
+            </>
           ) : (
-            <SpotCoverImage spot={spot} placeholderBg={spot.type === 'Skate Shop' ? '#2e3344' : '#F0E8DE'} chipBottom={10} chipRight={12} />
+            <>
+              <SpotCoverImage spot={spot} placeholderBg={spot.type === 'Skate Shop' ? '#2e3344' : '#F0E8DE'} chipBottom={10} chipRight={12} />
+              {isPreviewOn() && communityPhotosAvailable && user && spot.visibility === 'public' && (
+                <div
+                  style={{ position: 'absolute', bottom: 44, left: '50%', transform: 'translateX(-50%)', zIndex: LAYERS.PAGE_CONTENT + 8, background: 'rgba(253,248,240,0.95)', border: '1px solid #d4785a', borderRadius: 10, padding: '8px 16px', display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', whiteSpace: 'nowrap' }}
+                  onClick={e => { e.stopPropagation(); setShowAddCommunityPhoto(true) }}
+                  onTouchStart={e => e.stopPropagation()}
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+                    <circle cx="12" cy="12" r="3.5" stroke="#d4785a" strokeWidth="1.5" />
+                    <path d="M9 3H7L5 6H3C2 6 1 7 1 8V18C1 19 2 20 3 20H21C22 20 23 19 23 18V8C23 7 22 6 21 6H19L17 3H9Z" stroke="#d4785a" strokeWidth="1.5" strokeLinejoin="round" />
+                    <line x1="12" y1="10" x2="12" y2="14" stroke="#d4785a" strokeWidth="1.4" strokeLinecap="round" />
+                    <line x1="10" y1="12" x2="14" y2="12" stroke="#d4785a" strokeWidth="1.4" strokeLinecap="round" />
+                  </svg>
+                  <span style={{ fontSize: 12, fontWeight: 700, color: '#d4785a' }}>Be the first to add a photo</span>
+                </div>
+              )}
+            </>
           )}
 
           {/* Gradient overlay */}
@@ -881,9 +966,9 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
           </div>
 
           {/* Photo dots — bottom right */}
-          {photos.length > 1 && (
+          {totalSlides > 1 && (
             <div style={{ position: 'absolute', bottom: 14, right: 14, zIndex: LAYERS.PAGE_CONTENT + 10, display: 'flex', gap: 5 }}>
-              {photos.map((_, i) => (
+              {Array.from({ length: totalSlides }, (_, i) => (
                 <div key={i} onClick={e => { e.stopPropagation(); setPhotoIndex(i) }}
                   style={{ width: i === photoIndex ? 7 : 5, height: i === photoIndex ? 7 : 5, borderRadius: '50%', background: i === photoIndex ? '#d4785a' : '#fff', opacity: i === photoIndex ? 1 : 0.5, cursor: 'pointer', transition: 'all 0.15s' }} />
               ))}
@@ -1718,6 +1803,16 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
           {creditError}
         </div>,
         document.body
+      )}
+      {showAddCommunityPhoto && communityPhotosAvailable && user && (
+        <CommunityPhotoModal
+          spot={spot}
+          user={user}
+          onAdded={(urls) => {
+            setCommunityPhotos(prev => [...prev, ...urls.map(photo_url => ({ photo_url }))])
+          }}
+          onClose={() => setShowAddCommunityPhoto(false)}
+        />
       )}
     </div>
   )

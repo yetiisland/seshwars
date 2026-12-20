@@ -1,0 +1,110 @@
+import { useState, useRef } from 'react'
+import { createPortal } from 'react-dom'
+import { supabase } from '../lib/supabase'
+import { compressImage } from '../utils/compressImage'
+import { checkPhotosSafe } from '../utils/moderation'
+import { LAYERS } from '../lib/layers'
+
+const MAX_BYTES = 25 * 1024 * 1024
+
+export default function CommunityPhotoModal({ spot, user, onAdded, onClose }) {
+  const [uploading, setUploading] = useState(false)
+  const [error, setError] = useState('')
+  const fileRef = useRef()
+
+  const handleFiles = async (e) => {
+    const files = Array.from(e.target.files)
+    if (!files.length) return
+    setError('')
+    setUploading(true)
+
+    const addedUrls = []
+    for (const file of files) {
+      if (file.size > MAX_BYTES) {
+        setError(`${file.name} is too large. Max 25 MB.`)
+        continue
+      }
+      let compressed
+      try {
+        compressed = await compressImage(file, 1200)
+      } catch (err) {
+        setError(err.message || `${file.name} could not be processed.`)
+        continue
+      }
+      const path = `spots/${Date.now()}-${Math.random().toString(36).slice(2)}.jpg`
+      const { error: upErr } = await supabase.storage
+        .from('spot-photos')
+        .upload(path, compressed, { contentType: 'image/jpeg' })
+      if (upErr) {
+        setError('Upload failed. Try again.')
+        continue
+      }
+      const { data: { publicUrl } } = supabase.storage.from('spot-photos').getPublicUrl(path)
+
+      const { safe } = await checkPhotosSafe([publicUrl])
+      if (!safe) {
+        await supabase.storage.from('spot-photos').remove([path])
+        setError('That photo was flagged and could not be added.')
+        continue
+      }
+
+      const { data, error: dbErr } = await supabase
+        .from('spot_community_photos')
+        .insert({ spot_id: spot.id, user_id: user.id, photo_url: publicUrl, moderation_status: 'approved' })
+        .select()
+        .single()
+      if (dbErr || !data) {
+        console.error('[CommunityPhotoModal] insert failed:', dbErr)
+        await supabase.storage.from('spot-photos').remove([path])
+        setError('Could not save your photo. Try again.')
+        continue
+      }
+      addedUrls.push(publicUrl)
+    }
+
+    setUploading(false)
+    if (addedUrls.length > 0) {
+      onAdded(addedUrls)
+      onClose()
+    }
+  }
+
+  return createPortal(
+    <div
+      style={{ position: 'fixed', inset: 0, zIndex: LAYERS.FULL_SCREEN_PAGE + 10, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'flex-end' }}
+      onClick={(e) => { if (e.target === e.currentTarget) onClose() }}
+    >
+      <div style={{ width: '100%', background: '#FDF8F0', borderRadius: '14px 14px 0 0', padding: '20px 20px calc(env(safe-area-inset-bottom) + 28px)', maxWidth: 480, margin: '0 auto' }}>
+        <div style={{ width: 36, height: 4, borderRadius: 2, background: '#D0C4B8', margin: '0 auto 18px' }} />
+        <div style={{ fontSize: 15, fontWeight: 900, color: 'var(--text-primary)', letterSpacing: '1px', textTransform: 'uppercase', textAlign: 'center', marginBottom: 6 }}>Add a Photo</div>
+        <div style={{ fontSize: 11, color: 'var(--text-muted)', textAlign: 'center', marginBottom: 20 }}>Share your photos of {spot.title} with the community.</div>
+
+        {error && <div style={{ fontSize: 11, color: '#e07070', fontWeight: 700, textAlign: 'center', marginBottom: 12 }}>{error}</div>}
+
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/*"
+          multiple
+          style={{ display: 'none' }}
+          onChange={handleFiles}
+        />
+        <button
+          className="btn-salmon"
+          onClick={() => fileRef.current?.click()}
+          disabled={uploading}
+          style={{ width: '100%' }}
+        >
+          {uploading ? 'Uploading...' : 'Choose Photos'}
+        </button>
+        <button
+          onClick={onClose}
+          style={{ width: '100%', marginTop: 10, background: 'transparent', border: 'none', fontSize: 12, color: 'var(--text-muted)', fontWeight: 700, cursor: 'pointer', padding: '8px 0' }}
+        >
+          Cancel
+        </button>
+      </div>
+    </div>,
+    document.body
+  )
+}
