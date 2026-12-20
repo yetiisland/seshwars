@@ -26,7 +26,9 @@ import AddSpot from './pages/AddSpot'
 import SearchPage from './pages/SearchPage'
 import SpotOverlay from './pages/SpotOverlay'
 import InitialsAvatar from './components/InitialsAvatar'
+import FriendActivityFeed from './components/FriendActivityFeed'
 import { LAYERS } from './lib/layers'
+import { isPreviewOn } from './lib/featureFlags'
 
 // Module-level auth cache — survives App unmount/remount so there's no loading flash
 // when navigating back from a spot page.
@@ -903,6 +905,7 @@ export default function App() {
                 <div ref={spotsToggleThumbRef} style={{ position: 'absolute', top: 4, bottom: 4, left: 0, borderRadius: 50, background: '#fff', transition: 'transform 340ms cubic-bezier(.32,.9,.36,1)', zIndex: LAYERS.FLOATING_CONTROL }} />
                 <div ref={el => { spotsToggleSegmentRefs.current.list = el }} onClick={() => handleSpotsViewChange('list')} style={{ position: 'relative', zIndex: LAYERS.FLOATING_CONTROL + 1, padding: '6px 18px', borderRadius: 50, color: spotsView === 'list' ? '#d4785a' : 'rgba(255,255,255,0.9)', fontSize: 11, fontWeight: 700, letterSpacing: 0.5, cursor: 'pointer', userSelect: 'none' }}>LIST</div>
                 <div ref={el => { spotsToggleSegmentRefs.current.map = el }} onClick={() => handleSpotsViewChange('map')} style={{ position: 'relative', zIndex: LAYERS.FLOATING_CONTROL + 1, padding: '6px 18px', borderRadius: 50, color: spotsView === 'map' ? '#d4785a' : 'rgba(255,255,255,0.9)', fontSize: 11, fontWeight: 700, letterSpacing: 0.5, cursor: 'pointer', userSelect: 'none' }}>MAP</div>
+                {isPreviewOn() && user && <div ref={el => { spotsToggleSegmentRefs.current.friends = el }} onClick={() => handleSpotsViewChange('friends')} style={{ position: 'relative', zIndex: LAYERS.FLOATING_CONTROL + 1, padding: '6px 18px', borderRadius: 50, color: spotsView === 'friends' ? '#d4785a' : 'rgba(255,255,255,0.9)', fontSize: 11, fontWeight: 700, letterSpacing: 0.5, cursor: 'pointer', userSelect: 'none' }}>FRIENDS</div>}
               </div>
             </div>
           )}
@@ -967,6 +970,17 @@ export default function App() {
                   locationPermission={locationPermission}
                 />
               </div>
+              {/* [FLAG] Friend activity feed — only mounted when flag is on */}
+              {isPreviewOn() && user && (
+                <div style={{ display: effectiveTab === 'spots' && spotsView === 'friends' ? 'flex' : 'none', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+                  <FriendActivityFeed
+                    isActive={effectiveTab === 'spots' && spotsView === 'friends'}
+                    user={user}
+                    friendIds={friendIds}
+                    onSpotClick={handleSpotClick}
+                  />
+                </div>
+              )}
               {/* Kept mounted (hidden via display:none) like ListView/MapView
                   above, instead of conditionally rendered — unmounting and
                   remounting the whole Saved tab on every switch (teardown +
@@ -1070,6 +1084,7 @@ export default function App() {
                 <div ref={spotsToggleThumbRef} style={{ position: 'absolute', top: 4, bottom: 4, left: 0, borderRadius: 50, background: '#fff', transition: 'transform 340ms cubic-bezier(.32,.9,.36,1)', zIndex: LAYERS.FLOATING_CONTROL }} />
                 <div ref={el => { spotsToggleSegmentRefs.current.list = el }} onClick={() => handleSpotsViewChange('list')} style={{ position: 'relative', zIndex: LAYERS.FLOATING_CONTROL + 1, padding: '6px 18px', borderRadius: 50, color: spotsView === 'list' ? '#d4785a' : 'rgba(255,255,255,0.9)', fontSize: 11, fontWeight: 700, letterSpacing: 0.5, cursor: 'pointer', userSelect: 'none' }}>LIST</div>
                 <div ref={el => { spotsToggleSegmentRefs.current.map = el }} onClick={() => handleSpotsViewChange('map')} style={{ position: 'relative', zIndex: LAYERS.FLOATING_CONTROL + 1, padding: '6px 18px', borderRadius: 50, color: spotsView === 'map' ? '#d4785a' : 'rgba(255,255,255,0.9)', fontSize: 11, fontWeight: 700, letterSpacing: 0.5, cursor: 'pointer', userSelect: 'none' }}>MAP</div>
+                {isPreviewOn() && user && <div ref={el => { spotsToggleSegmentRefs.current.friends = el }} onClick={() => handleSpotsViewChange('friends')} style={{ position: 'relative', zIndex: LAYERS.FLOATING_CONTROL + 1, padding: '6px 18px', borderRadius: 50, color: spotsView === 'friends' ? '#d4785a' : 'rgba(255,255,255,0.9)', fontSize: 11, fontWeight: 700, letterSpacing: 0.5, cursor: 'pointer', userSelect: 'none' }}>FRIENDS</div>}
               </div>
             </div>
           )}
