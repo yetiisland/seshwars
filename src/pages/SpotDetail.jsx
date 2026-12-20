@@ -167,6 +167,15 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
   const [communityPhotosAvailable, setCommunityPhotosAvailable] = useState(false)
   const [showAddCommunityPhoto, setShowAddCommunityPhoto] = useState(false)
 
+  // ── Likes (Part 4 [FLAG]) ─────────────────────────────────────
+  const [likeCount, setLikeCount] = useState(0)
+  const [likedByMe, setLikedByMe] = useState(false)
+  const [likesAvailable, setLikesAvailable] = useState(false)
+  const [showLikeAnimation, setShowLikeAnimation] = useState(false)
+  const likeOptimisticRef = useRef(false)
+  const lastTapTimeRef = useRef(0)
+  const commentsSectionRef = useRef(null)
+
   // Computed here (not read off spot.distance) so it never depends on
   // which source the spot object came from — router-state (has it,
   // computed client-side) or a fresh Supabase row (never has it, since
@@ -203,6 +212,51 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
     load()
     return () => { cancelled = true }
   }, [spot.id])
+
+  // Load like count + whether this user has liked the spot.
+  useEffect(() => {
+    let cancelled = false
+    async function loadLikes() {
+      const { data, error } = await supabase
+        .from('spot_likes')
+        .select('user_id')
+        .eq('spot_id', spot.id)
+      if (cancelled) return
+      if (error) {
+        if (error.code === '42P01' || error.message?.includes('does not exist')) {
+          setLikesAvailable(false)
+        }
+        return
+      }
+      setLikesAvailable(true)
+      setLikeCount(data?.length ?? 0)
+      if (user) setLikedByMe(data?.some(r => r.user_id === user.id) ?? false)
+    }
+    loadLikes()
+    return () => { cancelled = true }
+  }, [spot.id, user?.id])
+
+  const handleLike = useCallback(async () => {
+    if (!user) { onGoProfile?.(); return }
+    if (!likesAvailable) return
+    const wasLiked = likedByMe
+    // Optimistic update
+    setLikedByMe(!wasLiked)
+    setLikeCount(c => wasLiked ? Math.max(0, c - 1) : c + 1)
+    if (!wasLiked) {
+      const { error } = await supabase
+        .from('spot_likes')
+        .insert({ spot_id: spot.id, user_id: user.id })
+      if (error) { setLikedByMe(wasLiked); setLikeCount(c => wasLiked ? c + 1 : Math.max(0, c - 1)) }
+    } else {
+      const { error } = await supabase
+        .from('spot_likes')
+        .delete()
+        .eq('spot_id', spot.id)
+        .eq('user_id', user.id)
+      if (error) { setLikedByMe(wasLiked); setLikeCount(c => wasLiked ? Math.max(0, c - 1) : c + 1) }
+    }
+  }, [user, likesAvailable, likedByMe, spot.id, onGoProfile])
 
   const photos = useMemo(
     () => [...ownerPhotos, ...communityPhotos.map((c) => c.photo_url)],
@@ -381,9 +435,18 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
       return
     }
     if (wasTap && photos.length > 0) {
-      setLightboxIndex(photoIndex)
-      resetLbZoom()
-      setLightboxOpen(true)
+      const now = Date.now()
+      const isDoubleTap = now - lastTapTimeRef.current < 300
+      lastTapTimeRef.current = now
+      if (isPreviewOn() && isDoubleTap && likesAvailable) {
+        setShowLikeAnimation(true)
+        setTimeout(() => setShowLikeAnimation(false), 800)
+        if (!likedByMe) handleLike()
+      } else if (!isDoubleTap) {
+        setLightboxIndex(photoIndex)
+        resetLbZoom()
+        setLightboxOpen(true)
+      }
     }
     setTransitioning(true)
     setPhotoIndex(newIdx)
@@ -1011,11 +1074,19 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
               </div>
             )
           })()}
+          {/* Like animation overlay — double-tap [FLAG] */}
+          {showLikeAnimation && (
+            <div style={{ position: 'absolute', inset: 0, zIndex: LAYERS.PAGE_CONTENT + 20, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' }}>
+              <svg width="80" height="80" viewBox="0 0 24 24" fill="#d4785a" style={{ opacity: 0.9, animation: 'swLikeAnim 0.8s ease-out forwards' }}>
+                <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
+              </svg>
+            </div>
+          )}
           {spot.is_multi_spot && (spot.type === 'Street' || spot.type === 'DIY') && (
             <div style={{
               position: 'absolute',
-              bottom: photos.length > 1 ? 27 : 10,
-              right: photos.length > 1 ? 14 : 12,
+              bottom: totalSlides > 1 ? 27 : 10,
+              right: totalSlides > 1 ? 14 : 12,
               zIndex: LAYERS.PAGE_CONTENT + 10, display: 'flex', alignItems: 'center', gap: 5, background: '#DFEEDF', border: '1px solid #4E9A51', borderRadius: 6, padding: '3px 7px',
             }}>
               <MultiSpotIcon color="#3d6830" holeColor="#DFEEDF" />
@@ -1024,8 +1095,123 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
           )}
         </div>
 
+        {/* ── [FLAG] Thumbnail strip ────────────────────────── */}
+        {isPreviewOn() && photos.length > 1 && (
+          <div style={{ background: '#FDF8F0', paddingTop: 8, paddingBottom: 4, overflowX: 'auto', display: 'flex', gap: 4, paddingLeft: 14, paddingRight: 14, scrollbarWidth: 'none' }}>
+            {photos.map((photo, i) => (
+              <div
+                key={i}
+                onClick={() => { setPhotoIndex(i); setTransitioning(true) }}
+                style={{ flexShrink: 0, width: 52, height: 52, borderRadius: 6, overflow: 'hidden', cursor: 'pointer', border: i === photoIndex ? '2px solid #d4785a' : '2px solid transparent', boxSizing: 'border-box' }}
+              >
+                <img src={transformImageUrl(photo, 200)} alt="" width="52" height="52" loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', userSelect: 'none', WebkitTouchCallout: 'none' }} draggable={false} />
+              </div>
+            ))}
+            {showAddTile && (
+              <div
+                onClick={() => setShowAddCommunityPhoto(true)}
+                style={{ flexShrink: 0, width: 52, height: 52, borderRadius: 6, background: '#FDF8F0', border: '2px solid #d4785a', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', boxSizing: 'border-box' }}
+              >
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+                  <circle cx="12" cy="12" r="3" stroke="#d4785a" strokeWidth="1.4" />
+                  <path d="M9 3H7L5 6H3C2 6 1 7 1 8V18C1 19 2 20 3 20H21C22 20 23 19 23 18V8C23 7 22 6 21 6H19L17 3H9Z" stroke="#d4785a" strokeWidth="1.4" strokeLinejoin="round" />
+                  <line x1="12" y1="10" x2="12" y2="14" stroke="#d4785a" strokeWidth="1.3" strokeLinecap="round" />
+                  <line x1="10" y1="12" x2="14" y2="12" stroke="#d4785a" strokeWidth="1.3" strokeLinecap="round" />
+                </svg>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* ── Content ───────────────────────────────────────── */}
         <div style={{ padding: '16px 14px 0', background: '#FDF8F0' }}>
+
+          {/* ── [FLAG] User row ────────────────────────────── */}
+          {isPreviewOn() && (publisherAvatar || publisherUsername) && (
+            <div
+              style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12, cursor: 'pointer' }}
+              onClick={() => { if (spot.added_by) onGoProfile?.({ id: spot.added_by, username: publisherUsername, avatar_url: publisherAvatar }) }}
+            >
+              <div style={{ width: 36, height: 36, borderRadius: '50%', overflow: 'hidden', background: '#EAD8C8', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                {publisherAvatar
+                  ? <img src={publisherAvatar} alt="" width="36" height="36" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  : <span style={{ fontSize: 14, fontWeight: 700, color: '#d4785a' }}>{publisherInitial}</span>
+                }
+              </div>
+              <div>
+                <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)' }}>@{publisherUsername || 'unknown'}</div>
+                {spot.created_at && (
+                  <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                    {'Added ' + (() => {
+                      const ms = Date.now() - new Date(spot.created_at).getTime()
+                      const days = Math.floor(ms / 86400000)
+                      if (days < 1) return 'today'
+                      if (days < 7) return `${days}d ago`
+                      if (days < 30) return `${Math.floor(days / 7)}w ago`
+                      if (days < 365) return `${Math.floor(days / 30)}mo ago`
+                      return `${Math.floor(days / 365)}y ago`
+                    })()}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* ── [FLAG] GET DIRECTIONS bar ───────────────────── */}
+          {isPreviewOn() && hasCoords && (
+            <div
+              onClick={() => setShowMapsModal(true)}
+              style={{ width: '100%', marginBottom: 14, padding: '13px 16px', borderRadius: 8, background: '#d4785a', display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer', boxSizing: 'border-box' }}
+            >
+              <span style={{ fontSize: 12, fontWeight: 700, color: '#FDF8F0', letterSpacing: 1, textTransform: 'uppercase' }}>Get Directions</span>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
+                <path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6" stroke="#FDF8F0" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                <polyline points="15 3 21 3 21 9" stroke="#FDF8F0" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                <line x1="10" y1="14" x2="21" y2="3" stroke="#FDF8F0" strokeWidth="2" strokeLinecap="round" />
+              </svg>
+            </div>
+          )}
+
+          {/* ── [FLAG] Action row ───────────────────────────── */}
+          {isPreviewOn() && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 16, marginBottom: 14 }}>
+              {/* Like */}
+              {likesAvailable && (
+                <div
+                  onClick={handleLike}
+                  style={{ display: 'flex', alignItems: 'center', gap: 5, cursor: 'pointer' }}
+                >
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill={likedByMe ? '#d4785a' : 'none'}>
+                    <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" stroke="#d4785a" strokeWidth="1.6" />
+                  </svg>
+                  {likeCount > 0 && <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-primary)' }}>{likeCount}</span>}
+                </div>
+              )}
+              {/* Comment */}
+              <div
+                onClick={() => commentsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                style={{ display: 'flex', alignItems: 'center', gap: 5, cursor: 'pointer' }}
+              >
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+                  <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" stroke="#3D4454" strokeWidth="1.6" strokeLinejoin="round" />
+                </svg>
+              </div>
+              {/* Share */}
+              <div
+                onClick={() => { setShareSheetMode('choice'); setShowShareSheet(true) }}
+                style={{ display: 'flex', alignItems: 'center', cursor: 'pointer' }}
+              >
+                <ShareIcon color="#3D4454" />
+              </div>
+              {/* Bookmark — right-aligned */}
+              <div
+                onClick={() => onSavePress?.(spot)}
+                style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', cursor: 'pointer' }}
+              >
+                <BookmarkIcon color="#d4785a" size={22} filled={saved} />
+              </div>
+            </div>
+          )}
 
           {/* Title row */}
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 6 }}>
@@ -1228,7 +1414,7 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
           </div>
           {spot.address && <div style={{ fontSize: 10, color: 'var(--text-muted)', fontWeight: 700, marginBottom: 14 }}>{spot.address}</div>}
 
-          {hasCoords && (
+          {!isPreviewOn() && hasCoords && (
             <div style={{ marginBottom: 8 }}>
               <div
                 onClick={() => setShowMapsModal(true)}
@@ -1276,7 +1462,9 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
           })()}
           <ClipsSection spotId={spot.id} user={user} onGoProfile={onGoProfile} isAdmin={isAdmin} />
           <ReviewsSection spotId={spot.id} user={user} onStatsChange={handleStatsChange} />
-          <CommentsSection spotId={spot.id} user={user} onGoProfile={onGoProfile} scrollToCommentId={scrollToCommentId} />
+          <div ref={commentsSectionRef}>
+            <CommentsSection spotId={spot.id} user={user} onGoProfile={onGoProfile} scrollToCommentId={scrollToCommentId} />
+          </div>
           <div style={{ height: 60 }} />
           <div style={{ height: sheetPad > 0 ? `calc(${BOTTOM_PAD} + ${sheetPad}px)` : BOTTOM_PAD }} />
         </div>

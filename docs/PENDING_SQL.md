@@ -27,3 +27,17 @@ feature until this migration is run.
 - Community photos load and display appended after owner photos in SpotDetail
 - [FLAG] "Be the first to add a photo" CTA on spots with no photos
 - [FLAG] Last gallery tile "Got photos of this spot? Add yours"
+
+---
+
+## Part 4 — Spot Likes
+
+**File:** `supabase/migrations/20261220000002_spot_likes.sql`
+
+Creates the `spot_likes` table (spot_id, user_id, created_at PK). Used by the
+[FLAG] Instagram-style spot page redesign for the heart/like action row.
+
+**What unlocks after running:**
+- [FLAG] Heart icon in action row with like count
+- [FLAG] Double-tap big photo = like animation
+- Like count visible on spot pages (action row)
