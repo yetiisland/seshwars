@@ -29,6 +29,7 @@ import InitialsAvatar from './components/InitialsAvatar'
 import FriendActivityFeed from './components/FriendActivityFeed'
 import { LAYERS } from './lib/layers'
 import { isPreviewOn } from './lib/featureFlags'
+import { registerPushToken } from './lib/pushTokens'
 
 // Module-level auth cache — survives App unmount/remount so there's no loading flash
 // when navigating back from a spot page.
@@ -592,7 +593,7 @@ export default function App() {
           }
         }
       }
-      if (event === 'SIGNED_IN' && u) loadProfile(u)
+      if (event === 'SIGNED_IN' && u) { loadProfile(u); registerPushToken(u.id) }
       if (event === 'SIGNED_OUT') { _cachedUser = null; clearProfile() }
     })
     return () => { mounted = false; subscription.unsubscribe() }

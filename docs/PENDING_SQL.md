@@ -41,3 +41,19 @@ Creates the `spot_likes` table (spot_id, user_id, created_at PK). Used by the
 - [FLAG] Heart icon in action row with like count
 - [FLAG] Double-tap big photo = like animation
 - Like count visible on spot pages (action row)
+
+---
+
+## Part 6 — Device Tokens (Push Notifications)
+
+**File:** `supabase/migrations/20261220000003_device_tokens.sql`
+
+Creates the `device_tokens` table so registered iOS/Android devices can receive
+push notifications. The app detects the missing table and silently skips token
+registration until this migration is run. The `send-push` Edge Function
+(supabase/functions/send-push/index.ts) must be deployed separately after
+configuring APNs/FCM credentials in the Supabase secrets — see docs/PUSH_SETUP.md.
+
+**What unlocks after running:**
+- [FLAG] Device token registered on login for native iOS/Android builds
+- send-push Edge Function can look up tokens and dispatch APNs/FCM notifications
