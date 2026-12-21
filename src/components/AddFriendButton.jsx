@@ -15,7 +15,7 @@ const outlineBtnTextStyle = { fontSize: 10, fontWeight: 700, color: 'var(--salmo
 // ProfileView.jsx (auth error, delete-account error, password error).
 const errorTextStyle = { fontSize: 11, color: '#e07070', fontWeight: 700 }
 
-export default function AddFriendButton({ targetUserId, friendshipStatus, isRequester, friendshipId, onChange }) {
+export default function AddFriendButton({ targetUserId, friendshipStatus, isRequester, friendshipId, onChange, labels }) {
   const [status, setStatus] = useState(friendshipStatus)
   const [requester, setRequester] = useState(isRequester)
   const [fid, setFid] = useState(friendshipId)
@@ -101,24 +101,26 @@ export default function AddFriendButton({ targetUserId, friendshipStatus, isRequ
     window.dispatchEvent(new Event('seshwars:friends-changed'))
   }
 
+  const L = { add: labels?.add || 'ADD', pending: labels?.pending || 'REQUESTED', accept: labels?.accept || 'ACCEPT', accepted: labels?.accepted || 'FRIENDS' }
+
   let label, onClick, disabled, filled
   if (status === null || status === undefined) {
-    label = 'ADD'
+    label = L.add
     onClick = handleAdd
     disabled = loading
     filled = true
   } else if (status === 'pending' && requester) {
-    label = 'REQUESTED'
+    label = L.pending
     onClick = undefined
     disabled = true
     filled = false
   } else if (status === 'pending' && !requester) {
-    label = 'ACCEPT'
+    label = L.accept
     onClick = handleAccept
     disabled = loading
     filled = true
   } else if (status === 'accepted') {
-    label = 'FRIENDS'
+    label = L.accepted
     onClick = undefined
     disabled = true
     filled = false

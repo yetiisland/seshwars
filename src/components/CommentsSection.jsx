@@ -41,7 +41,7 @@ const inlineLinkStyle = { fontSize: 11, color: '#d4785a', fontWeight: 700, curso
 // More" control in FriendsView.jsx.
 const viewMoreStyle = { padding: '8px 0 0', fontSize: 10, fontWeight: 700, color: '#d4785a', cursor: 'pointer', letterSpacing: 0.5, textTransform: 'uppercase' }
 
-export default function CommentsSection({ spotId, user, onGoProfile, scrollToCommentId }) {
+export default function CommentsSection({ spotId, user, onGoProfile, scrollToCommentId, onCountChange }) {
   const [comments, setComments] = useState([])
   const [profiles, setProfiles] = useState({})
   const [myProfile, setMyProfile] = useState(null)
@@ -93,6 +93,7 @@ export default function CommentsSection({ spotId, user, onGoProfile, scrollToCom
       .order('created_at', { ascending: true })
     if (error || !data) return
     setComments(data)
+    onCountChange?.(data.filter(c => !c.parent_id).length)
     const userIds = [...new Set(data.map(c => c.user_id).filter(Boolean))]
     if (userIds.length === 0) return
     const profileMap = await getProfiles(userIds)

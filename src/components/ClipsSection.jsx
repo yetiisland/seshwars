@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useRef, forwardRef, useImperativeHandle } from 'react'
 import { createPortal } from 'react-dom'
 import { supabase } from '../lib/supabase'
 import { checkImageModeration } from '../utils/moderation'
@@ -64,7 +64,7 @@ function getThumbnail(clip) {
   return null
 }
 
-export default function ClipsSection({ spotId, user, onGoProfile, isAdmin = false }) {
+const ClipsSection = forwardRef(function ClipsSection({ spotId, user, onGoProfile, isAdmin = false }, ref) {
   const [clips, setClips] = useState([])
   const [showModal, setShowModal] = useState(false)
   const [modalClosing, setModalClosing] = useState(false)
@@ -305,10 +305,17 @@ export default function ClipsSection({ spotId, user, onGoProfile, isAdmin = fals
     setShowVideoOverlay(true)
   }
 
+  useImperativeHandle(ref, () => ({
+    openUpload: () => {
+      if (!user) { onGoProfile ? onGoProfile() : setSignInPrompt(true); return }
+      setSignInPrompt(false)
+      setShowModal(true)
+    },
+  }))
+
   return (
     <div>
       <div className="divider" />
-      <div className="section-label">Community Clips</div>
 
       {clips.length === 0 ? null : (
         <div style={{ position: 'relative', margin: '0 -14px 12px' }}>
@@ -716,4 +723,6 @@ export default function ClipsSection({ spotId, user, onGoProfile, isAdmin = fals
       )}
     </div>
   )
-}
+})
+
+export default ClipsSection

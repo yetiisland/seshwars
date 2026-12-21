@@ -408,3 +408,41 @@ export function SunIcon({ color = '#c8a020' }) {
     </svg>
   )
 }
+
+export function HomeIcon({ color = '#ffffff', size = 22, filled = false }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 48 48" fill="none">
+      {filled ? (
+        <>
+          <path d="M6 22L24 6L42 22V44H30V32H18V44H6V22Z" fill={color} />
+        </>
+      ) : (
+        <>
+          <path d="M6 22L24 6L42 22V44H30V32H18V44H6V22Z" stroke={color} strokeWidth="3" strokeLinejoin="round" fill="none" />
+        </>
+      )}
+    </svg>
+  )
+}
+
+export function CalendarIcon({ color = '#ffffff', size = 22, filled = false }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 48 48" fill="none">
+      {filled ? (
+        <>
+          <rect x="4" y="10" width="40" height="34" rx="4" fill={color} />
+          <rect x="4" y="10" width="40" height="12" rx="4" fill={color} opacity="0.7" />
+          <rect x="15" y="4" width="4" height="12" rx="2" fill={color} />
+          <rect x="29" y="4" width="4" height="12" rx="2" fill={color} />
+        </>
+      ) : (
+        <>
+          <rect x="4" y="10" width="40" height="34" rx="4" stroke={color} strokeWidth="3" fill="none" />
+          <line x1="4" y1="22" x2="44" y2="22" stroke={color} strokeWidth="2.5" />
+          <rect x="15" y="4" width="4" height="12" rx="2" stroke={color} strokeWidth="2.5" fill="none" />
+          <rect x="29" y="4" width="4" height="12" rx="2" stroke={color} strokeWidth="2.5" fill="none" />
+        </>
+      )}
+    </svg>
+  )
+}
