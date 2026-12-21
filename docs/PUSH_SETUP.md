@@ -49,23 +49,21 @@ key. The service account JSON is the only credential needed for Android.
 5. Confirm bundle identifier matches `APNS_BUNDLE_ID` (e.g. `com.seshwars.app`).
 6. Build and run on a **physical device** — simulators cannot receive push.
 
-### iOS Notification Service Extension (rich push with images — B2)
+### iOS Notification Service Extension (rich push with images)
 
-To show cover-photo thumbnails in push notifications on iOS, you must add a
-Notification Service Extension in Xcode. **This cannot be done from code alone —
-it requires Xcode.**
+The NSE target (`NotificationService`) is already added to the Xcode project
+programmatically. It lives at `ios/App/NotificationService/NotificationService.swift`
+and downloads the `imageUrl` from the push payload, attaching it as a
+`UNNotificationAttachment`.
 
-1. In Xcode: **File > New > Target > Notification Service Extension**.
-2. Name it (e.g. `SeshWarsPushExt`), set the deployment target.
-3. In `NotificationService.swift`, download the image URL from
-   `request.content.userInfo["imageUrl"]` and attach it as a
-   `UNNotificationAttachment` to the `bestAttemptContent`.
-4. Add the extension target to your provisioning profile with the **Push
-   Notifications** entitlement.
+If Xcode loses the target (e.g. after a cap sync wipes custom targets), re-run:
+```bash
+ruby scripts/add_nse_target.rb
+```
 
-The `send-push` function already sets `mutable-content: 1` in every APNs payload
-that includes an image URL. Without the NSE target, the notification still
-delivers — just without the image.
+The `send-push` function sets `mutable-content: 1` in every APNs payload that
+includes an image URL. Without the NSE, notifications still deliver — just without
+the image.
 
 ---
 
@@ -134,26 +132,19 @@ Files:
 
 ---
 
-## 7. Configure the database push trigger
+## 7. Run the database push trigger migration
 
-The push trigger (`20261221000002`) reads two database settings to find the
-edge function URL and authenticate. Set them once against the production DB:
+The migration file `supabase/migrations/20261221000002_push_trigger.sql` contains
+a placeholder `REPLACE_WITH_SUPABASE_ANON_KEY` that you must fill in before running:
 
-```sql
--- Replace <project> with your Supabase project ref (e.g. abcdefghij)
--- Replace <key> with your project's service role key
-ALTER DATABASE postgres SET app.edge_functions_url = 'https://<project>.supabase.co/functions/v1';
-ALTER DATABASE postgres SET app.service_role_key = '<service-role-key>';
-```
+1. Open `supabase/migrations/20261221000002_push_trigger.sql`
+2. Replace `REPLACE_WITH_SUPABASE_ANON_KEY` with the value of `VITE_SUPABASE_ANON_KEY`
+   from your `.env` file (this is the public anon key -- safe to paste in the SQL editor)
+3. Paste the full SQL into **Supabase dashboard > SQL Editor** and click **Run**
 
-Run these in the **Supabase dashboard > SQL Editor**, or via `psql`. The settings
-persist across restarts. If they are not set, the trigger silently skips the HTTP
-call — notifications still insert, push just won't fire.
-
-Alternatively, skip the SQL migration entirely and configure the same trigger as a
-**Supabase Database Webhook** in the dashboard:
-> Database → Webhooks → New webhook → Table: `notifications`, Event: INSERT →
-> Edge Function: `send-push`
+The anon key is used only to authenticate the HTTP call to the edge function. The
+`send-push` function uses its own `SUPABASE_SERVICE_ROLE_KEY` env var (automatically
+injected by Supabase) for all privileged database operations.
 
 ---
 

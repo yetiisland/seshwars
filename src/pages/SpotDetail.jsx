@@ -272,7 +272,10 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
   )
   const showAddTile = isPreviewOn() && communityPhotosAvailable && !!user && spot.visibility === 'public'
   const showSatSlide = isPreviewOn() && hasCoords
-  const satSlideIndex = photos.length
+  // When there are no owner/community photos, the upload tile is the cover (index 0); sat slide follows
+  const uploadTileFirst = showAddTile && photos.length === 0
+  const satSlideIndex = uploadTileFirst ? 1 : photos.length
+  const uploadTileIndex = showAddTile ? (uploadTileFirst ? 0 : photos.length + (showSatSlide ? 1 : 0)) : -1
   const totalSlides = photos.length + (showSatSlide ? 1 : 0) + (showAddTile ? 1 : 0)
 
   // Keep localCoverCrop in sync with spot.cover_crop from the server.
@@ -432,8 +435,7 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
     if (dragX < -THRESH && photoIndex < totalSlides - 1) newIdx++
     else if (dragX > THRESH && photoIndex > 0) newIdx--
     const wasTap = !dragging.current && Math.abs(dragX) < 8
-    const addTileIndex = photos.length + (showSatSlide ? 1 : 0)
-    const isOnAddTile = showAddTile && photoIndex === addTileIndex
+    const isOnAddTile = showAddTile && photoIndex === uploadTileIndex
     if (wasTap && isOnAddTile) {
       if (user) setShowAddCommunityPhoto(true)
       setDragX(0)
@@ -981,7 +983,7 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
             // desktop/mouse users could never open it. This click handler is
             // the desktop path; onPhotoTouchEnd still handles the mobile tap
             // (and swipe) gesture unchanged.
-            const isOnAddTile = showAddTile && photoIndex === photos.length + (showSatSlide ? 1 : 0)
+            const isOnAddTile = showAddTile && photoIndex === uploadTileIndex
             if (isOnAddTile) { if (user) setShowAddCommunityPhoto(true); return }
             if (photos.length > 0) {
               setLightboxIndex(photoIndex)
@@ -1002,6 +1004,24 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
                   <img src={transformImageUrl(photo, 1000)} alt={spot.title} width="800" height="600" loading="eager" fetchPriority="high" decoding="async" style={{ width: '100%', height: '100%', userSelect: 'none', WebkitTouchCallout: 'none', pointerEvents: 'none', display: 'block', ...(i === 0 ? coverCropStyle(localCoverCrop) : { objectFit: 'cover' }) }} draggable={false} onContextMenu={e => e.preventDefault()} />
                 </div>
               ))}
+              {showAddTile && (
+                <div
+                  onClick={e => { e.stopPropagation(); if (user) setShowAddCommunityPhoto(true) }}
+                  onTouchStart={e => e.stopPropagation()}
+                  style={{
+                    position: 'absolute', inset: 0,
+                    transform: `translateX(calc(${(uploadTileIndex - photoIndex) * 100}% + ${dragX}px))`,
+                    transition: transitioning ? 'transform 0.28s cubic-bezier(0.25,0.1,0.25,1)' : 'none',
+                    willChange: 'transform',
+                    background: '#2a2a2a', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, cursor: 'pointer',
+                  }}
+                >
+                  <div style={{ fontSize: 14, fontWeight: 700, color: '#FDF8F0', textAlign: 'center', padding: '0 24px', lineHeight: 1.4 }}>Got Photos Of This Spot?</div>
+                  <div style={{ background: 'transparent', border: '1.5px solid #FDF8F0', borderRadius: 6, padding: '7px 18px', fontSize: 11, fontWeight: 700, color: '#FDF8F0', letterSpacing: 0.5, textTransform: 'uppercase' }}>
+                    Upload Photos
+                  </div>
+                </div>
+              )}
               {showSatSlide && (
                 <div style={{
                   position: 'absolute', inset: 0,
@@ -1031,24 +1051,6 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
                   </div>
                 </div>
               )}
-              {showAddTile && (
-                <div
-                  onClick={e => { e.stopPropagation(); if (user) setShowAddCommunityPhoto(true) }}
-                  onTouchStart={e => e.stopPropagation()}
-                  style={{
-                    position: 'absolute', inset: 0,
-                    transform: `translateX(calc(${(photos.length + (showSatSlide ? 1 : 0) - photoIndex) * 100}% + ${dragX}px))`,
-                    transition: transitioning ? 'transform 0.28s cubic-bezier(0.25,0.1,0.25,1)' : 'none',
-                    willChange: 'transform',
-                    background: '#2a2a2a', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, cursor: 'pointer',
-                  }}
-                >
-                  <div style={{ fontSize: 14, fontWeight: 700, color: '#FDF8F0', textAlign: 'center', padding: '0 24px', lineHeight: 1.4 }}>Got Photos Of This Spot?</div>
-                  <div style={{ background: 'transparent', border: '1.5px solid #FDF8F0', borderRadius: 6, padding: '7px 18px', fontSize: 11, fontWeight: 700, color: '#FDF8F0', letterSpacing: 0.5, textTransform: 'uppercase' }}>
-                    Upload Photos
-                  </div>
-                </div>
-              )}
             </>
           ) : (
             <>
@@ -1071,8 +1073,10 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
             </>
           )}
 
-          {/* Gradient overlay */}
-          <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to bottom, rgba(0,0,0,0.28) 0%, transparent 40%, rgba(20,28,20,0.85) 100%)', pointerEvents: 'none' }} />
+          {/* Gradient overlay — hidden on the upload tile (dark bg, no gradient needed) */}
+          {photoIndex !== uploadTileIndex && (
+            <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to bottom, rgba(0,0,0,0.28) 0%, transparent 40%, rgba(20,28,20,0.85) 100%)', pointerEvents: 'none' }} />
+          )}
 
           {/* Top-left: type + bust badges */}
           <div style={{ position: 'absolute', top: 10, left: 12, zIndex: LAYERS.PAGE_CONTENT + 10, display: 'flex', gap: 4, alignItems: 'center' }}>
@@ -1202,18 +1206,18 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
                 <div
                   key={i}
                   onClick={() => { setPhotoIndex(i); setLightboxIndex(i); resetLbZoom(); setLightboxOpen(true) }}
-                  style={{ flexShrink: 0, width: 70, height: 52, borderRadius: 6, overflow: 'hidden', cursor: 'pointer', border: i === photoIndex ? '2px solid #d4785a' : '2px solid transparent', boxSizing: 'border-box' }}
+                  style={{ flexShrink: 0, height: 52, aspectRatio: '4 / 3', borderRadius: 6, overflow: 'hidden', cursor: 'pointer', border: i === photoIndex ? '2px solid #d4785a' : '2px solid transparent', boxSizing: 'border-box' }}
                 >
-                  <img src={transformImageUrl(photo, 200)} alt="" width="70" height="52" loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', userSelect: 'none', WebkitTouchCallout: 'none' }} draggable={false} />
+                  <img src={transformImageUrl(photo, 200)} alt="" loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', userSelect: 'none', WebkitTouchCallout: 'none' }} draggable={false} />
                 </div>
               ))}
               {showSatSlide && (
                 <div
                   onClick={() => { setPhotoIndex(satSlideIndex); setTransitioning(true) }}
-                  style={{ flexShrink: 0, width: 70, height: 52, borderRadius: 6, overflow: 'hidden', cursor: 'pointer', border: photoIndex === satSlideIndex ? '2px solid #d4785a' : '2px solid transparent', boxSizing: 'border-box', background: '#ECEDF2', position: 'relative' }}
+                  style={{ flexShrink: 0, height: 52, aspectRatio: '4 / 3', borderRadius: 6, overflow: 'hidden', cursor: 'pointer', border: photoIndex === satSlideIndex ? '2px solid #d4785a' : '2px solid transparent', boxSizing: 'border-box', background: '#ECEDF2', position: 'relative' }}
                 >
                   {locationStaticImgUrl && !locationImgError && (
-                    <img src={locationStaticImgUrl} alt="" width="70" height="52" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                    <img src={locationStaticImgUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
                   )}
                   <div style={{ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -100%) scale(0.55)', pointerEvents: 'none' }}>
                     <SpotPin {...getSpotPinColors(spot)} />
@@ -1222,8 +1226,8 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
               )}
               {showAddTile && (
                 <div
-                  onClick={() => setShowAddCommunityPhoto(true)}
-                  style={{ flexShrink: 0, width: 70, height: 52, borderRadius: 6, background: '#3D4454', border: '2px solid transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', boxSizing: 'border-box' }}
+                  onClick={() => { setPhotoIndex(uploadTileIndex); setShowAddCommunityPhoto(true) }}
+                  style={{ flexShrink: 0, height: 52, aspectRatio: '4 / 3', borderRadius: 6, background: '#3D4454', border: photoIndex === uploadTileIndex ? '2px solid #d4785a' : '2px solid transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', boxSizing: 'border-box' }}
                 >
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
                     <circle cx="12" cy="12" r="3" stroke="#FDF8F0" strokeWidth="1.4" />

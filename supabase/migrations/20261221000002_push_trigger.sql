@@ -1,14 +1,13 @@
 -- Push notification trigger: fires send-push edge function on every new notification.
 -- Uses pg_net extension (available on all Supabase projects).
--- App does NOT break if this migration has not been run — it just means
--- push notifications won't fire from server-side events.
 --
--- BEFORE RUNNING: set these database settings (replace <...> with real values):
---   ALTER DATABASE postgres SET app.edge_functions_url = 'https://<project>.supabase.co/functions/v1';
---   ALTER DATABASE postgres SET app.service_role_key = '<service-role-key>';
+-- BEFORE RUNNING: replace REPLACE_WITH_SUPABASE_ANON_KEY below with the value of
+-- VITE_SUPABASE_ANON_KEY from your .env file. The anon key is public and safe to
+-- paste here -- send-push uses its own SUPABASE_SERVICE_ROLE_KEY env var for DB
+-- operations; the caller only needs a valid JWT to invoke the function.
 --
--- Or configure the Supabase Database Webhook manually in the dashboard under
--- Database → Webhooks → notifications INSERT → send-push edge function.
+-- App does NOT break if this migration has not been run -- push notifications just
+-- will not fire from server-side events.
 
 -- ── Enable pg_net if not already active ──────────────────────────────────────
 CREATE EXTENSION IF NOT EXISTS pg_net;
@@ -18,7 +17,6 @@ CREATE OR REPLACE FUNCTION _spot_cover_thumb(photo_url text)
 RETURNS text LANGUAGE sql IMMUTABLE AS $$
   SELECT CASE
     WHEN photo_url IS NULL THEN NULL
-    -- Supabase Storage transform API: append width query param
     WHEN photo_url LIKE '%/storage/v1/object/public/%'
       THEN photo_url || '?width=1000&resize=contain'
     ELSE photo_url
@@ -29,8 +27,6 @@ $$;
 CREATE OR REPLACE FUNCTION push_on_notification()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS $$
 DECLARE
-  edge_url text;
-  svc_key  text;
   actor_username text;
   spot_title     text;
   spot_cover     text;
@@ -39,13 +35,6 @@ DECLARE
   push_data      jsonb;
   payload        jsonb;
 BEGIN
-  -- Read configuration; silently abort if not set.
-  edge_url := current_setting('app.edge_functions_url', true);
-  svc_key  := current_setting('app.service_role_key',  true);
-  IF edge_url IS NULL OR svc_key IS NULL THEN
-    RETURN NEW;
-  END IF;
-
   -- Actor username
   IF NEW.actor_id IS NOT NULL THEN
     SELECT COALESCE(username, first_name, 'Someone')
@@ -111,7 +100,6 @@ BEGIN
       push_data  := '{"screen":"notifications"}'::jsonb;
 
     ELSE
-      -- Unknown type — skip push
       RETURN NEW;
   END CASE;
 
@@ -126,12 +114,13 @@ BEGIN
     payload := payload || jsonb_build_object('image_url', spot_cover);
   END IF;
 
-  -- Fire-and-forget HTTP call; never block the INSERT on failure.
+  -- Fire-and-forget HTTP call via pg_net (async -- never blocks the INSERT).
+  -- Replace REPLACE_WITH_SUPABASE_ANON_KEY with VITE_SUPABASE_ANON_KEY from .env
   PERFORM net.http_post(
-    url     := edge_url || '/send-push',
+    url     := 'https://owcaxgklusdofhqncxyh.supabase.co/functions/v1/send-push',
     headers := jsonb_build_object(
       'Content-Type',  'application/json',
-      'Authorization', 'Bearer ' || svc_key
+      'Authorization', 'Bearer REPLACE_WITH_SUPABASE_ANON_KEY'
     ),
     body    := payload::text
   );
