@@ -14,7 +14,7 @@ import useKeyboardOpen from './hooks/useKeyboardOpen'
 import TabBar from './components/TabBar'
 import Logo from './components/Logo'
 import { PlusIcon } from './components/Icons'
-import { NAV_TABS } from './lib/navTabs'
+import { getNavTabs } from './lib/navTabs'
 import { fetchLocationSuggestions, toSearchLocationEntry } from './lib/locationSearch'
 import { openLocationSettings } from './lib/locationSettings'
 import SaveToListModal from './components/SaveToListModal'
@@ -27,6 +27,8 @@ import SearchPage from './pages/SearchPage'
 import SpotOverlay from './pages/SpotOverlay'
 import InitialsAvatar from './components/InitialsAvatar'
 import FriendActivityFeed from './components/FriendActivityFeed'
+import HomeFeed from './pages/HomeFeed'
+import EventsView from './pages/EventsView'
 import { LAYERS } from './lib/layers'
 import { isPreviewOn } from './lib/featureFlags'
 import { registerPushToken } from './lib/pushTokens'
@@ -43,7 +45,7 @@ const SEARCH_RADIUS_MILES = 100 / 1.60934
 
 function normalizeTab(t) {
   if (t === 'list' || t === 'map') return 'spots'
-  if (t === 'spots' || t === 'saved' || t === 'profile') return t
+  if (t === 'spots' || t === 'saved' || t === 'home' || t === 'events' || t === 'profile') return t
   return 'spots'
 }
 
@@ -897,6 +899,24 @@ export default function App() {
                 onOpenFriendsHandled={() => setOpenFriends(false)}
               />
             </div>
+            {isPreviewOn() && (
+              <div className="desktop-page-root" style={{ width: '100%', display: effectiveTab === 'home' ? 'flex' : 'none', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+                <HomeFeed
+                  isActive={effectiveTab === 'home'}
+                  user={user}
+                  friendIds={[...friendIds]}
+                  userLocation={userLocation}
+                  onSpotClick={handleSpotClick}
+                  onSearch={openSearch}
+                  onAddSpot={openAdd}
+                />
+              </div>
+            )}
+            {isPreviewOn() && (
+              <div className="desktop-page-root" style={{ width: '100%', display: effectiveTab === 'events' ? 'flex' : 'none', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+                <EventsView isActive={effectiveTab === 'events'} />
+              </div>
+            )}
           </div>
 
           {/* Spots view toggle pill for desktop */}
@@ -906,14 +926,13 @@ export default function App() {
                 <div ref={spotsToggleThumbRef} style={{ position: 'absolute', top: 4, bottom: 4, left: 0, borderRadius: 50, background: '#fff', transition: 'transform 340ms cubic-bezier(.32,.9,.36,1)', zIndex: LAYERS.FLOATING_CONTROL }} />
                 <div ref={el => { spotsToggleSegmentRefs.current.list = el }} onClick={() => handleSpotsViewChange('list')} style={{ position: 'relative', zIndex: LAYERS.FLOATING_CONTROL + 1, padding: '6px 18px', borderRadius: 50, color: spotsView === 'list' ? '#d4785a' : 'rgba(255,255,255,0.9)', fontSize: 11, fontWeight: 700, letterSpacing: 0.5, cursor: 'pointer', userSelect: 'none' }}>LIST</div>
                 <div ref={el => { spotsToggleSegmentRefs.current.map = el }} onClick={() => handleSpotsViewChange('map')} style={{ position: 'relative', zIndex: LAYERS.FLOATING_CONTROL + 1, padding: '6px 18px', borderRadius: 50, color: spotsView === 'map' ? '#d4785a' : 'rgba(255,255,255,0.9)', fontSize: 11, fontWeight: 700, letterSpacing: 0.5, cursor: 'pointer', userSelect: 'none' }}>MAP</div>
-                {isPreviewOn() && user && <div ref={el => { spotsToggleSegmentRefs.current.friends = el }} onClick={() => handleSpotsViewChange('friends')} style={{ position: 'relative', zIndex: LAYERS.FLOATING_CONTROL + 1, padding: '6px 18px', borderRadius: 50, color: spotsView === 'friends' ? '#d4785a' : 'rgba(255,255,255,0.9)', fontSize: 11, fontWeight: 700, letterSpacing: 0.5, cursor: 'pointer', userSelect: 'none' }}>FRIENDS</div>}
               </div>
             </div>
           )}
 
           {/* Floating bottom nav pill */}
           <div className="desktop-float-nav">
-              {NAV_TABS.map(({ id, label, Icon }) => (
+              {getNavTabs().map(({ id, label, Icon }) => (
                 <div
                   key={id}
                   className={`tab-item ${effectiveTab === id ? 'active' : ''}`}
@@ -1043,6 +1062,24 @@ export default function App() {
                   onOpenFriendsHandled={() => setOpenFriends(false)}
                 />
               </div>
+              {isPreviewOn() && (
+                <div style={{ display: effectiveTab === 'home' ? 'flex' : 'none', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+                  <HomeFeed
+                    isActive={effectiveTab === 'home'}
+                    user={user}
+                    friendIds={[...friendIds]}
+                    userLocation={userLocation}
+                    onSpotClick={handleSpotClick}
+                    onSearch={openSearch}
+                    onAddSpot={openAdd}
+                  />
+                </div>
+              )}
+              {isPreviewOn() && (
+                <div style={{ display: effectiveTab === 'events' ? 'flex' : 'none', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+                  <EventsView isActive={effectiveTab === 'events'} />
+                </div>
+              )}
             </>
           )}
 
@@ -1085,7 +1122,6 @@ export default function App() {
                 <div ref={spotsToggleThumbRef} style={{ position: 'absolute', top: 4, bottom: 4, left: 0, borderRadius: 50, background: '#fff', transition: 'transform 340ms cubic-bezier(.32,.9,.36,1)', zIndex: LAYERS.FLOATING_CONTROL }} />
                 <div ref={el => { spotsToggleSegmentRefs.current.list = el }} onClick={() => handleSpotsViewChange('list')} style={{ position: 'relative', zIndex: LAYERS.FLOATING_CONTROL + 1, padding: '6px 18px', borderRadius: 50, color: spotsView === 'list' ? '#d4785a' : 'rgba(255,255,255,0.9)', fontSize: 11, fontWeight: 700, letterSpacing: 0.5, cursor: 'pointer', userSelect: 'none' }}>LIST</div>
                 <div ref={el => { spotsToggleSegmentRefs.current.map = el }} onClick={() => handleSpotsViewChange('map')} style={{ position: 'relative', zIndex: LAYERS.FLOATING_CONTROL + 1, padding: '6px 18px', borderRadius: 50, color: spotsView === 'map' ? '#d4785a' : 'rgba(255,255,255,0.9)', fontSize: 11, fontWeight: 700, letterSpacing: 0.5, cursor: 'pointer', userSelect: 'none' }}>MAP</div>
-                {isPreviewOn() && user && <div ref={el => { spotsToggleSegmentRefs.current.friends = el }} onClick={() => handleSpotsViewChange('friends')} style={{ position: 'relative', zIndex: LAYERS.FLOATING_CONTROL + 1, padding: '6px 18px', borderRadius: 50, color: spotsView === 'friends' ? '#d4785a' : 'rgba(255,255,255,0.9)', fontSize: 11, fontWeight: 700, letterSpacing: 0.5, cursor: 'pointer', userSelect: 'none' }}>FRIENDS</div>}
               </div>
             </div>
           )}

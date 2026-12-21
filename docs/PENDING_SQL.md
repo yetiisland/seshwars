@@ -84,3 +84,18 @@ can serve per-clip threads) and creates the `clip_likes` table (clip_id, user_id
 **What unlocks after running:**
 - [FLAG] Comment sheet on each clip in the lightbox (swipe-up CommentsSection)
 - [FLAG] Heart icon + like count at the bottom of each clip in the lightbox
+
+---
+
+## Part 3 — Home Feed Indexes
+
+**File:** `supabase/migrations/20261220000006_home_feed_rpc.sql`
+
+Adds partial indexes on `created_at DESC` for the four tables the [FLAG] Home
+feed queries: `spots`, `spot_reviews`, `spot_community_photos`, and `spot_clips`.
+No new tables or RPCs — the app queries these tables directly with client-side
+radius widening.
+
+**What unlocks after running:**
+- [FLAG] Home feed chronological queries run faster as row counts grow
+- Improves load time for the Home tab activity feed

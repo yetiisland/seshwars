@@ -1,0 +1,318 @@
+import { useState, useEffect, useCallback, useRef } from 'react'
+import { supabase } from '../lib/supabase'
+import { transformImageUrl } from '../utils/imageUrl'
+import { haversineDistance } from '../hooks/useGeolocation'
+import AddFriendButton from '../components/AddFriendButton'
+import InitialsAvatar from '../components/InitialsAvatar'
+import { isPreviewOn } from '../lib/featureFlags'
+import { LAYERS } from '../lib/layers'
+
+const RADII = [25, 50, 100, 250, null] // null = nationwide
+const TARGET = 20
+const PAGE_SIZE = 15
+
+function relativeTime(ts) {
+  const diff = Math.floor((Date.now() - new Date(ts).getTime()) / 1000)
+  if (diff < 60) return 'just now'
+  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`
+  if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`
+  if (diff < 604800) return `${Math.floor(diff / 86400)}d ago`
+  if (diff < 2592000) return `${Math.floor(diff / 604800)}w ago`
+  return `${Math.floor(diff / 2592000)}mo ago`
+}
+
+function cityFromAddress(address) {
+  if (!address) return null
+  const parts = address.split(',')
+  return parts.length >= 2 ? parts[parts.length - 2]?.trim() : null
+}
+
+function SkeletonCard() {
+  return (
+    <div style={{ background: '#fff', borderRadius: 10, overflow: 'hidden', marginBottom: 12 }}>
+      <div style={{ width: '100%', aspectRatio: '16/9', background: '#E8DDD0' }} />
+      <div style={{ padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div style={{ width: 32, height: 32, borderRadius: '50%', background: '#E8DDD0' }} />
+          <div style={{ flex: 1, height: 12, borderRadius: 4, background: '#E8DDD0' }} />
+        </div>
+        <div style={{ height: 14, borderRadius: 4, background: '#E8DDD0', width: '60%' }} />
+      </div>
+    </div>
+  )
+}
+
+async function fetchProfiles(userIds) {
+  const unique = [...new Set(userIds.filter(Boolean))]
+  if (!unique.length) return {}
+  const { data } = await supabase.from('profiles').select('id, username, first_name, avatar_url').in('id', unique)
+  return Object.fromEntries((data || []).map(p => [p.id, p]))
+}
+
+async function fetchFriendships(viewerUserId, targetUserIds) {
+  if (!viewerUserId || !targetUserIds.length) return {}
+  const unique = [...new Set(targetUserIds.filter(x => x && x !== viewerUserId))]
+  if (!unique.length) return {}
+  const { data } = await supabase
+    .from('friendships')
+    .select('id, status, requester_id, addressee_id')
+    .or(unique.map(uid => `and(requester_id.eq.${viewerUserId},addressee_id.eq.${uid}),and(requester_id.eq.${uid},addressee_id.eq.${viewerUserId})`).join(','))
+  if (!data) return {}
+  const map = {}
+  for (const f of data) {
+    const other = f.requester_id === viewerUserId ? f.addressee_id : f.requester_id
+    map[other] = { status: f.status, isRequester: f.requester_id === viewerUserId, friendshipId: f.id }
+  }
+  return map
+}
+
+async function loadActivities({ friendIds, userLocation, radiusIndex, offset, limit }) {
+  const radius = RADII[radiusIndex]
+
+  const baseSpotFilter = supabase.from('spots').select('id,slug,title,type,photos,cover_crop,latitude,longitude,address,created_at,added_by')
+    .eq('visibility', 'public').eq('moderation_status', 'approved')
+
+  const [spotsRes, reviewsRes, photosRes, clipsRes] = await Promise.all([
+    baseSpotFilter.order('created_at', { ascending: false }).range(offset, offset + limit * 2),
+    supabase.from('spot_reviews').select('id,spot_id,user_id,rating,created_at,spots!inner(id,slug,title,photos,cover_crop,latitude,longitude,address,visibility,moderation_status)').eq('spots.visibility', 'public').eq('spots.moderation_status', 'approved').order('created_at', { ascending: false }).range(offset, offset + limit * 2),
+    supabase.from('spot_community_photos').select('id,spot_id,user_id,photo_url,created_at,spots!inner(id,slug,title,photos,cover_crop,latitude,longitude,address,visibility,moderation_status)').eq('spots.visibility', 'public').eq('spots.moderation_status', 'approved').eq('moderation_status', 'approved').order('created_at', { ascending: false }).range(offset, offset + limit * 2),
+    supabase.from('spot_clips').select('id,spot_id,user_id,thumbnail_url,url,created_at,spots!inner(id,slug,title,photos,cover_crop,latitude,longitude,address,visibility,moderation_status)').eq('spots.visibility', 'public').eq('spots.moderation_status', 'approved').or('moderation_status.eq.approved,moderation_status.is.null').order('created_at', { ascending: false }).range(offset, offset + limit * 2),
+  ])
+
+  const items = []
+
+  for (const s of (spotsRes.data || [])) {
+    items.push({ type: 'spot', id: `spot-${s.id}`, userId: s.added_by, spot: s, createdAt: s.created_at, action: 'added a spot' })
+  }
+  for (const r of (reviewsRes.data || [])) {
+    const sp = r.spots
+    if (!sp) continue
+    items.push({ type: 'review', id: `review-${r.id}`, userId: r.user_id, spot: sp, createdAt: r.created_at, action: `rated ${r.rating} ${r.rating === 1 ? 'star' : 'stars'}`, photo: sp.photos?.[0] })
+  }
+  for (const p of (photosRes.data || [])) {
+    const sp = p.spots
+    if (!sp) continue
+    items.push({ type: 'photo', id: `photo-${p.id}`, userId: p.user_id, spot: sp, createdAt: p.created_at, action: 'added a photo', photo: p.photo_url })
+  }
+  for (const c of (clipsRes.data || [])) {
+    const sp = c.spots
+    if (!sp) continue
+    items.push({ type: 'clip', id: `clip-${c.id}`, userId: c.user_id, spot: sp, createdAt: c.created_at, action: 'posted a clip', photo: c.thumbnail_url || sp.photos?.[0] })
+  }
+
+  items.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+
+  return items.filter(item => {
+    const sp = item.spot
+    if (!sp) return false
+    const isFriend = friendIds?.includes(item.userId)
+    if (isFriend) return true
+    if (!userLocation || sp.latitude == null || sp.longitude == null) return radius == null
+    if (radius == null) return true
+    const dist = haversineDistance(userLocation.latitude, userLocation.longitude, sp.latitude, sp.longitude)
+    return dist <= radius
+  })
+}
+
+export default function HomeFeed({ isActive, user, friendIds, userLocation, onSpotClick, onSearch, onAddSpot }) {
+  const [items, setItems] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [hasMore, setHasMore] = useState(true)
+  const [profiles, setProfiles] = useState({})
+  const [friendships, setFriendships] = useState({})
+  const offsetRef = useRef(0)
+  const radiusIndexRef = useRef(0)
+
+  const load = useCallback(async (reset = false) => {
+    if (reset) { setLoading(true); offsetRef.current = 0; radiusIndexRef.current = 0 }
+    else setLoadingMore(true)
+
+    let allItems = reset ? [] : items
+    let radiusIndex = reset ? 0 : radiusIndexRef.current
+    let offset = reset ? 0 : offsetRef.current
+
+    while (allItems.length < TARGET && radiusIndex < RADII.length) {
+      const batch = await loadActivities({ friendIds: friendIds || [], userLocation, radiusIndex, offset, limit: PAGE_SIZE })
+      const deduped = batch.filter(b => !allItems.some(a => a.id === b.id))
+      allItems = [...allItems, ...deduped]
+      if (deduped.length < PAGE_SIZE) {
+        radiusIndex++
+        offset = 0
+      } else {
+        offset += PAGE_SIZE
+        break
+      }
+    }
+
+    offsetRef.current = offset
+    radiusIndexRef.current = radiusIndex
+
+    const userIds = [...new Set(allItems.map(i => i.userId).filter(Boolean))]
+    const [profileMap, friendshipMap] = await Promise.all([
+      fetchProfiles(userIds),
+      user ? fetchFriendships(user.id, userIds.filter(id => id !== user.id)) : Promise.resolve({}),
+    ])
+
+    if (reset) {
+      setItems(allItems)
+      setProfiles(profileMap)
+      setFriendships(friendshipMap)
+    } else {
+      setItems(prev => {
+        const merged = [...prev, ...allItems.filter(b => !prev.some(a => a.id === b.id))]
+        return merged
+      })
+      setProfiles(prev => ({ ...prev, ...profileMap }))
+      setFriendships(prev => ({ ...prev, ...friendshipMap }))
+    }
+
+    setHasMore(radiusIndex < RADII.length || offset > 0)
+    setLoading(false)
+    setLoadingMore(false)
+  }, [friendIds, userLocation, user?.id])
+
+  useEffect(() => {
+    if (isActive) load(true)
+  }, [isActive, load])
+
+  if (!isPreviewOn()) return null
+
+  const header = (
+    <div style={{ display: 'flex', alignItems: 'center', padding: '12px 14px 10px', background: '#FDF8F0', borderBottom: '1px solid #EAD8C8', gap: 10 }}>
+      <div style={{ flex: 1, fontSize: 18, fontWeight: 900, color: 'var(--text-primary)', letterSpacing: -0.3 }}>Home</div>
+      <div
+        onClick={onSearch}
+        style={{ width: 34, height: 34, borderRadius: 6, border: '1px solid #EAD8C8', background: '#FDF8F0', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
+      >
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+          <circle cx="6" cy="6" r="4" stroke="#d4785a" strokeWidth="1.2" />
+          <line x1="9.5" y1="9.5" x2="13" y2="13" stroke="#d4785a" strokeWidth="1.2" strokeLinecap="round" />
+        </svg>
+      </div>
+      <div
+        onClick={onAddSpot}
+        style={{ display: 'flex', alignItems: 'center', gap: 5, background: '#d4785a', borderRadius: 6, padding: '7px 11px', cursor: 'pointer' }}
+      >
+        <svg width="11" height="11" viewBox="0 0 11 11" fill="none">
+          <line x1="5.5" y1="1" x2="5.5" y2="10" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" />
+          <line x1="1" y1="5.5" x2="10" y2="5.5" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" />
+        </svg>
+        <span style={{ fontSize: 11, fontWeight: 700, color: '#fff', letterSpacing: 0.5, textTransform: 'uppercase' }}>Drop a Spot</span>
+      </div>
+    </div>
+  )
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, background: '#F5EEE6', overflow: 'hidden' }}>
+      <div style={{ position: 'sticky', top: 0, zIndex: LAYERS.STICKY_HEADER }}>
+        {header}
+      </div>
+      <div className="scroll-area" style={{ padding: '12px 12px 0' }}>
+        {!user && (
+          <div style={{ background: '#FDF8F0', borderRadius: 10, padding: '12px 14px', marginBottom: 12, display: 'flex', alignItems: 'center', gap: 10, border: '1px solid #EAD8C8' }}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+              <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" stroke="#d4785a" strokeWidth="1.6" strokeLinecap="round" />
+              <circle cx="9" cy="7" r="4" stroke="#d4785a" strokeWidth="1.6" />
+              <path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75" stroke="#d4785a" strokeWidth="1.6" strokeLinecap="round" />
+            </svg>
+            <span style={{ fontSize: 12, color: 'var(--text-secondary)', flex: 1, lineHeight: 1.5 }}>Log in to see what your friends are skating.</span>
+          </div>
+        )}
+
+        {loading ? (
+          <>
+            <SkeletonCard />
+            <SkeletonCard />
+            <SkeletonCard />
+          </>
+        ) : items.length === 0 ? (
+          <div style={{ textAlign: 'center', padding: '48px 24px' }}>
+            <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 8 }}>Nothing yet</div>
+            <div style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
+              {user ? 'Add friends or explore nearby spots to see activity here.' : 'Log in and add friends to see activity here.'}
+            </div>
+          </div>
+        ) : (
+          <>
+            {items.map(item => {
+              const profile = profiles[item.userId]
+              const sp = item.spot
+              const thumb = item.photo || sp?.photos?.[0]
+              const city = cityFromAddress(sp?.address)
+              const isFriend = friendIds?.includes(item.userId)
+              const friendship = friendships[item.userId] ?? null
+              const isSelf = user?.id === item.userId
+              return (
+                <div
+                  key={item.id}
+                  style={{ background: '#fff', borderRadius: 10, overflow: 'hidden', marginBottom: 12, cursor: 'pointer' }}
+                  onClick={() => sp && onSpotClick?.(sp)}
+                >
+                  {thumb && (
+                    <div style={{ width: '100%', aspectRatio: '16/9', background: '#E8DDD0', overflow: 'hidden' }}>
+                      <img src={transformImageUrl(thumb, 600)} alt="" width="600" height="338" loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                    </div>
+                  )}
+                  <div style={{ padding: '10px 12px 12px', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <InitialsAvatar
+                        avatarUrl={profile?.avatar_url}
+                        initials={(profile?.first_name || profile?.username || '?')[0]?.toUpperCase()}
+                        size={32}
+                        bg="#d4785a"
+                      />
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-primary)' }}>
+                          @{profile?.username || profile?.first_name || 'someone'}
+                        </span>
+                        <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}> {item.action}</span>
+                        <span style={{ fontSize: 11, color: 'var(--text-muted)', marginLeft: 6 }}>{relativeTime(item.createdAt)}</span>
+                      </div>
+                      {!isSelf && item.userId && user && (
+                        <div onClick={e => e.stopPropagation()}>
+                          <AddFriendButton
+                            targetUserId={item.userId}
+                            friendshipStatus={friendship?.status ?? null}
+                            isRequester={friendship?.isRequester ?? false}
+                            friendshipId={friendship?.friendshipId ?? null}
+                            onChange={(status, row) => setFriendships(prev => ({
+                              ...prev,
+                              [item.userId]: {
+                                status,
+                                friendshipId: row?.id ?? prev[item.userId]?.friendshipId,
+                                isRequester: row ? row.requester_id === user.id : prev[item.userId]?.isRequester,
+                              },
+                            }))}
+                            labels={{ add: 'Follow +', accept: 'Follow Back +', pending: 'Requested', accepted: 'Friends' }}
+                          />
+                        </div>
+                      )}
+                    </div>
+                    <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-primary)', lineHeight: 1.3 }}>{sp?.title}</div>
+                    {(city || (!isFriend && sp?.address)) && (
+                      <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700 }}>
+                        {!isFriend && city ? `${city}` : city}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )
+            })}
+
+            {hasMore && (
+              <div
+                onClick={() => !loadingMore && load(false)}
+                style={{ textAlign: 'center', padding: '12px 0 20px', fontSize: 11, fontWeight: 700, color: '#d4785a', letterSpacing: 0.5, textTransform: 'uppercase', cursor: 'pointer', opacity: loadingMore ? 0.5 : 1 }}
+              >
+                {loadingMore ? 'Loading…' : 'Load More'}
+              </div>
+            )}
+          </>
+        )}
+        <div style={{ height: 'calc(80px + env(safe-area-inset-bottom))' }} />
+      </div>
+    </div>
+  )
+}
+

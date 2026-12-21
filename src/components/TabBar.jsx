@@ -1,4 +1,4 @@
-import { NAV_TABS } from '../lib/navTabs'
+import { getNavTabs } from '../lib/navTabs'
 import InitialsAvatar from './InitialsAvatar'
 
 function formatCount(n) {
@@ -9,7 +9,7 @@ function formatCount(n) {
 export default function TabBar({ active, onChange, user, profileAvatar, profileInitials, notificationCount = 0, style }) {
   return (
     <div className="tab-bar" style={style}>
-      {NAV_TABS.map(({ id, label, Icon }) => (
+      {getNavTabs().map(({ id, label, Icon }) => (
         <div
           key={id}
           className="tab-item"
