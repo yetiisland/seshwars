@@ -41,7 +41,7 @@ const inlineLinkStyle = { fontSize: 11, color: '#d4785a', fontWeight: 700, curso
 // More" control in FriendsView.jsx.
 const viewMoreStyle = { padding: '8px 0 0', fontSize: 10, fontWeight: 700, color: '#d4785a', cursor: 'pointer', letterSpacing: 0.5, textTransform: 'uppercase' }
 
-export default function CommentsSection({ spotId, user, onGoProfile, scrollToCommentId, onCountChange }) {
+export default function CommentsSection({ spotId, clipId, user, onGoProfile, scrollToCommentId, onCountChange }) {
   const [comments, setComments] = useState([])
   const [profiles, setProfiles] = useState({})
   const [myProfile, setMyProfile] = useState(null)
@@ -86,11 +86,10 @@ export default function CommentsSection({ spotId, user, onGoProfile, scrollToCom
   }
 
   const fetchComments = useCallback(async () => {
-    const { data, error } = await supabase
-      .from('spot_comments')
-      .select('*')
-      .eq('spot_id', spotId)
-      .order('created_at', { ascending: true })
+    let query = supabase.from('spot_comments').select('*').eq('spot_id', spotId)
+    if (clipId) query = query.eq('clip_id', clipId)
+    else query = query.is('clip_id', null)
+    const { data, error } = await query.order('created_at', { ascending: true })
     if (error || !data) return
     setComments(data)
     onCountChange?.(data.filter(c => !c.parent_id).length)
@@ -98,7 +97,7 @@ export default function CommentsSection({ spotId, user, onGoProfile, scrollToCom
     if (userIds.length === 0) return
     const profileMap = await getProfiles(userIds)
     setProfiles(profileMap)
-  }, [spotId])
+  }, [spotId, clipId])
 
   useEffect(() => {
     fetchComments()
@@ -125,10 +124,13 @@ export default function CommentsSection({ spotId, user, onGoProfile, scrollToCom
   }, [user?.id])
 
   useEffect(() => {
+    const channelKey = clipId ? `clip-comments-${clipId}` : `spot-comments-${spotId}`
     channelRef.current = supabase
-      .channel(`spot-comments-${spotId}`)
+      .channel(channelKey)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'spot_comments', filter: `spot_id=eq.${spotId}` }, payload => {
         const newComment = payload.new
+        const matchesClip = clipId ? newComment.clip_id === clipId : !newComment.clip_id
+        if (!matchesClip) return
         setComments(prev => {
           if (prev.some(c => c.id === newComment.id)) return prev
           return [...prev, newComment]
@@ -146,7 +148,7 @@ export default function CommentsSection({ spotId, user, onGoProfile, scrollToCom
     return () => {
       if (channelRef.current) supabase.removeChannel(channelRef.current)
     }
-  }, [spotId])
+  }, [spotId, clipId])
 
   // Resolve every @username token across all loaded comments to a real
   // profile (id + avatar), so rendering can tell a real mention from
@@ -418,7 +420,7 @@ export default function CommentsSection({ spotId, user, onGoProfile, scrollToCom
     if (authErr || !currentUser) { setSubmitting(false); return }
     const { data, error } = await supabase
       .from('spot_comments')
-      .insert({ spot_id: spotId, user_id: currentUser.id, content, parent_id: replyingTo?.id ?? null })
+      .insert({ spot_id: spotId, clip_id: clipId ?? null, user_id: currentUser.id, content, parent_id: replyingTo?.id ?? null })
       .select()
       .single()
     setSubmitting(false)

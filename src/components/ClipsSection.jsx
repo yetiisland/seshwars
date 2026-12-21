@@ -4,6 +4,8 @@ import { supabase } from '../lib/supabase'
 import { checkImageModeration } from '../utils/moderation'
 import InitialsAvatar from './InitialsAvatar'
 import AddedByCard from './AddedByCard'
+import AddFriendButton from './AddFriendButton'
+import CommentsSection from './CommentsSection'
 import { LAYERS } from '../lib/layers'
 
 function relativeTime(ts) {
@@ -86,6 +88,11 @@ const ClipsSection = forwardRef(function ClipsSection({ spotId, user, onGoProfil
   const [videoPlaying, setVideoPlaying] = useState(false)
   const [showVideoOverlay, setShowVideoOverlay] = useState(true)
   const [posterFriendship, setPosterFriendship] = useState(null)
+  const [clipLikeCount, setClipLikeCount] = useState(0)
+  const [clipLikedByMe, setClipLikedByMe] = useState(false)
+  const [clipLikesAvailable, setClipLikesAvailable] = useState(false)
+  const [showCommentSheet, setShowCommentSheet] = useState(false)
+  const [clipCommentCount, setClipCommentCount] = useState(0)
   const photoFileRef = useRef(null)
   const lbTouchStartY = useRef(null)
   const lbTouchStartX = useRef(null)
@@ -132,6 +139,40 @@ const ClipsSection = forwardRef(function ClipsSection({ spotId, user, onGoProfil
         })
       })
   }, [activeClip?.user_id, user?.id])
+
+  useEffect(() => {
+    if (!activeClip) { setClipLikeCount(0); setClipLikedByMe(false); return }
+    let cancelled = false
+    async function loadClipLikes() {
+      const { data, error } = await supabase.from('clip_likes').select('user_id').eq('clip_id', activeClip.id)
+      if (cancelled) return
+      if (error) {
+        if (error.code === '42P01' || error.message?.includes('does not exist')) setClipLikesAvailable(false)
+        return
+      }
+      setClipLikesAvailable(true)
+      setClipLikeCount(data?.length ?? 0)
+      if (user) setClipLikedByMe(data?.some(r => r.user_id === user.id) ?? false)
+      else setClipLikedByMe(false)
+    }
+    loadClipLikes()
+    return () => { cancelled = true }
+  }, [activeClip?.id, user?.id])
+
+  const handleClipLike = async () => {
+    if (!user) { onGoProfile?.(); return }
+    if (!clipLikesAvailable || !activeClip) return
+    const wasLiked = clipLikedByMe
+    setClipLikedByMe(!wasLiked)
+    setClipLikeCount(c => wasLiked ? Math.max(0, c - 1) : c + 1)
+    if (!wasLiked) {
+      const { error } = await supabase.from('clip_likes').insert({ clip_id: activeClip.id, user_id: user.id })
+      if (error) { setClipLikedByMe(wasLiked); setClipLikeCount(c => wasLiked ? c + 1 : Math.max(0, c - 1)) }
+    } else {
+      const { error } = await supabase.from('clip_likes').delete().eq('clip_id', activeClip.id).eq('user_id', user.id)
+      if (error) { setClipLikedByMe(wasLiked); setClipLikeCount(c => wasLiked ? Math.max(0, c - 1) : c + 1) }
+    }
+  }
 
   const scheduleOverlayHide = () => {
     clearTimeout(overlayTimerRef.current)
@@ -499,7 +540,7 @@ const ClipsSection = forwardRef(function ClipsSection({ spotId, user, onGoProfil
       {/* ── Video Lightbox ─────────────────────────────── */}
       {activeClip && createPortal(
         <div
-          style={{ position: 'fixed', inset: 0, zIndex: LAYERS.SHEET, background: 'rgba(0,0,0,0.95)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}
+          style={{ position: 'fixed', inset: 0, zIndex: LAYERS.SHEET, background: 'rgba(0,0,0,0.97)', display: 'flex', flexDirection: 'column' }}
           onClick={closeLightbox}
           onTouchStart={e => {
             lbTouchStartY.current = e.touches[0].clientY
@@ -518,190 +559,239 @@ const ClipsSection = forwardRef(function ClipsSection({ spotId, user, onGoProfil
             }
           }}
         >
-          {/* X close button */}
+          {/* Top bar: poster user row + close button */}
           <div
-            onClick={closeLightbox}
-            style={{ position: 'absolute', top: 'calc(env(safe-area-inset-top, 0px) + 16px)', right: 20, width: 44, height: 44, borderRadius: '50%', background: 'rgba(255,255,255,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', zIndex: LAYERS.PAGE_CONTENT + 10 }}
+            style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 10px)', padding: 'calc(env(safe-area-inset-top, 0px) + 10px) 16px 10px', display: 'flex', alignItems: 'center', gap: 10 }}
+            onClick={e => e.stopPropagation()}
           >
-            <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
-              <line x1="4" y1="4" x2="16" y2="16" stroke="#fff" strokeWidth="2" strokeLinecap="round" />
-              <line x1="16" y1="4" x2="4" y2="16" stroke="#fff" strokeWidth="2" strokeLinecap="round" />
-            </svg>
+            <div style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+              {/* Avatar */}
+              <div style={{ width: 36, height: 36, borderRadius: '50%', overflow: 'hidden', background: '#3D4454', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                {activeClip.profile?.avatar_url
+                  ? <img src={activeClip.profile.avatar_url} alt="" width="36" height="36" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  : <span style={{ fontSize: 14, fontWeight: 700, color: '#d4785a' }}>{(activeClip.profile?.first_name || activeClip.profile?.username || '?')[0].toUpperCase()}</span>
+                }
+              </div>
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <div
+                  style={{ fontSize: 13, fontWeight: 700, color: '#fff', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', cursor: activeClip.user_id ? 'pointer' : 'default' }}
+                  onClick={() => activeClip.user_id && onGoProfile?.({ id: activeClip.user_id, username: activeClip.profile?.username, avatar_url: activeClip.profile?.avatar_url })}
+                >
+                  @{activeClip.profile?.username || activeClip.profile?.first_name || 'anonymous'}
+                </div>
+                <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)' }}>{relativeTime(activeClip.created_at)}</div>
+              </div>
+              {/* Friend button (hide on own clips) */}
+              {user && user.id !== activeClip.user_id && activeClip.user_id && (
+                <AddFriendButton
+                  targetUserId={activeClip.user_id}
+                  friendshipStatus={posterFriendship?.status ?? null}
+                  isRequester={posterFriendship?.isRequester ?? false}
+                  friendshipId={posterFriendship?.friendshipId ?? null}
+                  onChange={(status, row) => setPosterFriendship(prev => ({
+                    ...prev,
+                    status,
+                    friendshipId: row?.id ?? prev?.friendshipId,
+                    isRequester: row ? row.requester_id === user.id : prev?.isRequester,
+                  }))}
+                  labels={{ add: 'Follow +', accept: 'Follow Back +', pending: 'Requested', accepted: 'Friends' }}
+                />
+              )}
+            </div>
+            {/* Close button */}
+            <div
+              onClick={closeLightbox}
+              style={{ width: 36, height: 36, borderRadius: '50%', background: 'rgba(255,255,255,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flexShrink: 0 }}
+            >
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                <line x1="3" y1="3" x2="13" y2="13" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" />
+                <line x1="13" y1="3" x2="3" y2="13" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" />
+              </svg>
+            </div>
           </div>
 
-          {/* Delete button (own clips only) */}
+          {/* Delete button for own clips */}
           {user?.id === activeClip.user_id && (
             <div
               onClick={e => { e.stopPropagation(); setClipDeleteError(''); setShowClipDeleteModal(true) }}
-              style={{ position: 'absolute', top: 'calc(env(safe-area-inset-top, 0px) + 16px)', left: 20, width: 44, height: 44, borderRadius: '50%', background: 'rgba(255,255,255,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', zIndex: LAYERS.PAGE_CONTENT + 10 }}
+              style={{ position: 'absolute', top: 'calc(env(safe-area-inset-top, 0px) + 10px)', right: 60, width: 36, height: 36, borderRadius: '50%', background: 'rgba(255,255,255,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', zIndex: LAYERS.PAGE_CONTENT + 10 }}
             >
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M3 5H13M6 5V3H10V5M5 5V13H11V5H5Z" stroke="white" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><path d="M3 5H13M6 5V3H10V5M5 5V13H11V5H5Z" stroke="white" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
             </div>
           )}
 
-          {/* Prev/next arrows — hidden at the first/last clip. Swipe
-              (onTouchEnd above) still wraps around via goToClip's own
-              modulo; these buttons deliberately don't. */}
-          {activeIndex > 0 && (
-            <div
-              onClick={e => { e.stopPropagation(); goToClip(activeIndex - 1) }}
-              style={{ position: 'absolute', top: '50%', left: 10, transform: 'translateY(-50%)', width: 44, height: 44, borderRadius: '50%', background: 'rgba(255,255,255,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', zIndex: LAYERS.PAGE_CONTENT + 10 }}
-            >
-              <svg width="12" height="20" viewBox="0 0 12 20" fill="none">
-                <path d="M10 2L2 10L10 18" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </div>
-          )}
-          {activeIndex < clips.length - 1 && (
-            <div
-              onClick={e => { e.stopPropagation(); goToClip(activeIndex + 1) }}
-              style={{ position: 'absolute', top: '50%', right: 10, transform: 'translateY(-50%)', width: 44, height: 44, borderRadius: '50%', background: 'rgba(255,255,255,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', zIndex: LAYERS.PAGE_CONTENT + 10 }}
-            >
-              <svg width="12" height="20" viewBox="0 0 12 20" fill="none">
-                <path d="M2 2L10 10L2 18" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </div>
-          )}
+          {/* Clip content — fills remaining space */}
+          <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', position: 'relative' }} onClick={e => e.stopPropagation()}>
+            {/* Prev/next arrows */}
+            {activeIndex > 0 && (
+              <div
+                onClick={e => { e.stopPropagation(); goToClip(activeIndex - 1) }}
+                style={{ position: 'absolute', top: '50%', left: 10, transform: 'translateY(-50%)', width: 40, height: 40, borderRadius: '50%', background: 'rgba(255,255,255,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', zIndex: 10 }}
+              >
+                <svg width="10" height="18" viewBox="0 0 10 18" fill="none"><path d="M9 1L1 9L9 17" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+              </div>
+            )}
+            {activeIndex < clips.length - 1 && (
+              <div
+                onClick={e => { e.stopPropagation(); goToClip(activeIndex + 1) }}
+                style={{ position: 'absolute', top: '50%', right: 10, transform: 'translateY(-50%)', width: 40, height: 40, borderRadius: '50%', background: 'rgba(255,255,255,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', zIndex: 10 }}
+              >
+                <svg width="10" height="18" viewBox="0 0 10 18" fill="none"><path d="M1 1L9 9L1 17" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+              </div>
+            )}
 
-          {/* Video player */}
-          <div style={{ width: '100%', maxWidth: 560, padding: '0 10px', boxSizing: 'border-box' }} onClick={e => e.stopPropagation()}>
-            {(() => {
-              if (isImageUrl(activeClip.url)) {
-                return (
-                  <img src={activeClip.url} alt="" width="1200" height="900" loading="lazy" decoding="async" style={{ maxWidth: '100%', maxHeight: '70vh', borderRadius: 8, display: 'block', objectFit: 'contain' }} />
-                )
-              }
-              const embedUrl = getEmbedUrl(activeClip)
-              if (embedUrl) {
-                const isIg = extractInstagramId(activeClip.url) !== null
-                return (
-                  <iframe
-                    src={embedUrl}
-                    style={{ width: isIg ? 'min(100%, 400px)' : '100%', aspectRatio: isIg ? '4/5' : '16/9', border: 'none', borderRadius: 8, display: 'block', margin: '0 auto' }}
-                    allow="autoplay; fullscreen; picture-in-picture"
-                    allowFullScreen
-                  />
-                )
-              }
-              return videoError ? (
-                <div style={{ width: '100%', aspectRatio: '16/9', background: '#1a1a1a', borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)', fontWeight: 700 }}>Video failed to load</span>
-                </div>
-              ) : (
-                <div style={{ position: 'relative', width: '100%' }} onClick={handleVideoTap}>
-                  <video
-                    ref={videoRef}
-                    key={activeClip.url}
-                    autoPlay
-                    playsInline
-                    webkit-playsinline="true"
-                    preload="metadata"
-                    style={{ width: '100%', maxHeight: '70vh', borderRadius: 8, display: 'block', background: '#000' }}
-                    onError={() => setVideoError(true)}
-                    onPlay={handleVideoPlay}
-                    onPause={handleVideoPause}
-                    onEnded={handleVideoEnded}
-                  >
-                    <source src={activeClip.url} type="video/mp4" />
-                  </video>
-                  <div style={{
-                    position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    opacity: showVideoOverlay ? 1 : 0, transition: 'opacity 0.2s', pointerEvents: 'none', borderRadius: 8,
-                  }}>
-                    <div style={{ width: 52, height: 52, borderRadius: '50%', background: 'rgba(0,0,0,0.45)', border: '2px solid rgba(255,255,255,0.7)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                      {videoPlaying ? (
-                        <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
-                          <rect x="3" y="2" width="4" height="14" rx="1.5" fill="white" />
-                          <rect x="11" y="2" width="4" height="14" rx="1.5" fill="white" />
-                        </svg>
-                      ) : (
-                        <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
-                          <path d="M5 2.5L15.5 9L5 15.5V2.5Z" fill="white" />
-                        </svg>
-                      )}
+            <div style={{ width: '100%', maxWidth: 560, padding: '0 10px', boxSizing: 'border-box' }}>
+              {(() => {
+                if (isImageUrl(activeClip.url)) {
+                  return <img src={activeClip.url} alt="" width="1200" height="900" loading="lazy" decoding="async" style={{ maxWidth: '100%', maxHeight: '55vh', borderRadius: 8, display: 'block', objectFit: 'contain' }} />
+                }
+                const embedUrl = getEmbedUrl(activeClip)
+                if (embedUrl) {
+                  const isIg = extractInstagramId(activeClip.url) !== null
+                  return (
+                    <iframe
+                      src={embedUrl}
+                      style={{ width: isIg ? 'min(100%, 400px)' : '100%', aspectRatio: isIg ? '4/5' : '16/9', border: 'none', borderRadius: 8, display: 'block', margin: '0 auto', maxHeight: '55vh' }}
+                      allow="autoplay; fullscreen; picture-in-picture"
+                      allowFullScreen
+                    />
+                  )
+                }
+                return videoError ? (
+                  <div style={{ width: '100%', aspectRatio: '16/9', background: '#1a1a1a', borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)', fontWeight: 700 }}>Video failed to load</span>
+                  </div>
+                ) : (
+                  <div style={{ position: 'relative', width: '100%' }} onClick={handleVideoTap}>
+                    <video
+                      ref={videoRef}
+                      key={activeClip.url}
+                      autoPlay
+                      playsInline
+                      webkit-playsinline="true"
+                      preload="metadata"
+                      style={{ width: '100%', maxHeight: '55vh', borderRadius: 8, display: 'block', background: '#000' }}
+                      onError={() => setVideoError(true)}
+                      onPlay={handleVideoPlay}
+                      onPause={handleVideoPause}
+                      onEnded={handleVideoEnded}
+                    >
+                      <source src={activeClip.url} type="video/mp4" />
+                    </video>
+                    <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', opacity: showVideoOverlay ? 1 : 0, transition: 'opacity 0.2s', pointerEvents: 'none', borderRadius: 8 }}>
+                      <div style={{ width: 52, height: 52, borderRadius: '50%', background: 'rgba(0,0,0,0.45)', border: '2px solid rgba(255,255,255,0.7)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        {videoPlaying ? (
+                          <svg width="18" height="18" viewBox="0 0 18 18" fill="none"><rect x="3" y="2" width="4" height="14" rx="1.5" fill="white" /><rect x="11" y="2" width="4" height="14" rx="1.5" fill="white" /></svg>
+                        ) : (
+                          <svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M5 2.5L15.5 9L5 15.5V2.5Z" fill="white" /></svg>
+                        )}
+                      </div>
                     </div>
                   </div>
-                </div>
-              )
-            })()}
+                )
+              })()}
+            </div>
           </div>
 
-          {/* Admin moderation banner for pending clips */}
+          {/* Dot indicators */}
+          {clips.length > 1 && (
+            <div style={{ display: 'flex', justifyContent: 'center', gap: 5, paddingBottom: 10 }} onClick={e => e.stopPropagation()}>
+              {clips.map((_, i) => (
+                <div
+                  key={i}
+                  onClick={() => goToClip(i)}
+                  style={{ width: i === activeIndex ? 7 : 5, height: i === activeIndex ? 7 : 5, borderRadius: '50%', background: i === activeIndex ? '#d4785a' : 'rgba(255,255,255,0.4)', cursor: 'pointer', transition: 'all 0.15s' }}
+                />
+              ))}
+            </div>
+          )}
+
+          {/* Admin moderation banner */}
           {isAdmin && activeClip.moderation_status === 'pending' && (
             <div
-              style={{ position: 'absolute', bottom: 'calc(env(safe-area-inset-bottom, 0px) + 72px)', left: 16, right: 16, background: 'rgba(255,175,0,0.93)', borderRadius: 8, padding: '10px 14px', display: 'flex', flexDirection: 'column', gap: 6, zIndex: LAYERS.PAGE_CONTENT + 11 }}
+              style={{ margin: '0 16px 8px', background: 'rgba(255,175,0,0.93)', borderRadius: 8, padding: '10px 14px', display: 'flex', flexDirection: 'column', gap: 6 }}
               onClick={e => e.stopPropagation()}
             >
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <span style={{ fontSize: 11, fontWeight: 700, color: '#2a1e14' }}>⚠️ Pending Review</span>
-              <div style={{ display: 'flex', gap: 6 }}>
-                <div
-                  onClick={async () => {
-                    setClipModError('')
-                    const { data, error } = await supabase.from('spot_clips').update({ moderation_status: 'approved' }).eq('id', activeClip.id).select()
-                    if (error || !data || data.length === 0) {
-                      console.error('[ClipsSection] approve clip failed:', error)
-                      setClipModError('Could not approve this clip. Try again.')
-                      return
-                    }
-                    setClips(prev => prev.map(c => c.id === activeClip.id ? { ...c, moderation_status: 'approved' } : c))
-                    setActiveClip(prev => ({ ...prev, moderation_status: 'approved' }))
-                  }}
-                  style={{ padding: '5px 11px', borderRadius: 4, background: 'rgba(40,180,80,0.9)', cursor: 'pointer', fontSize: 9, fontWeight: 700, letterSpacing: 1, textTransform: 'uppercase', color: '#fff' }}
-                >APPROVE</div>
-                <div
-                  onClick={async () => {
-                    setClipModError('')
-                    const { data, error } = await supabase.from('spot_clips').update({ moderation_status: 'rejected' }).eq('id', activeClip.id).select()
-                    if (error || !data || data.length === 0) {
-                      console.error('[ClipsSection] reject clip failed:', error)
-                      setClipModError('Could not reject this clip. Try again.')
-                      return
-                    }
-                    setClips(prev => prev.filter(c => c.id !== activeClip.id))
-                    closeLightbox()
-                  }}
-                  style={{ padding: '5px 11px', borderRadius: 4, background: 'rgba(192,69,58,0.9)', cursor: 'pointer', fontSize: 9, fontWeight: 700, letterSpacing: 1, textTransform: 'uppercase', color: '#fff' }}
-                >REJECT</div>
+                <span style={{ fontSize: 11, fontWeight: 700, color: '#2a1e14' }}>Pending Review</span>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <div
+                    onClick={async () => {
+                      setClipModError('')
+                      const { data, error } = await supabase.from('spot_clips').update({ moderation_status: 'approved' }).eq('id', activeClip.id).select()
+                      if (error || !data || data.length === 0) { setClipModError('Could not approve. Try again.'); return }
+                      setClips(prev => prev.map(c => c.id === activeClip.id ? { ...c, moderation_status: 'approved' } : c))
+                      setActiveClip(prev => ({ ...prev, moderation_status: 'approved' }))
+                    }}
+                    style={{ padding: '5px 11px', borderRadius: 4, background: 'rgba(40,180,80,0.9)', cursor: 'pointer', fontSize: 9, fontWeight: 700, letterSpacing: 1, textTransform: 'uppercase', color: '#fff' }}
+                  >APPROVE</div>
+                  <div
+                    onClick={async () => {
+                      setClipModError('')
+                      const { data, error } = await supabase.from('spot_clips').update({ moderation_status: 'rejected' }).eq('id', activeClip.id).select()
+                      if (error || !data || data.length === 0) { setClipModError('Could not reject. Try again.'); return }
+                      setClips(prev => prev.filter(c => c.id !== activeClip.id))
+                      closeLightbox()
+                    }}
+                    style={{ padding: '5px 11px', borderRadius: 4, background: 'rgba(192,69,58,0.9)', cursor: 'pointer', fontSize: 9, fontWeight: 700, letterSpacing: 1, textTransform: 'uppercase', color: '#fff' }}
+                  >REJECT</div>
+                </div>
               </div>
-              </div>
-              {clipModError && (
-                <div style={{ fontSize: 10, color: '#e07070', fontWeight: 700, textAlign: 'right' }}>{clipModError}</div>
-              )}
+              {clipModError && <div style={{ fontSize: 10, color: '#e07070', fontWeight: 700, textAlign: 'right' }}>{clipModError}</div>}
             </div>
           )}
 
-          {/* Bottom info */}
+          {/* Bottom: title + heart + comment */}
           <div
-            style={{ position: 'absolute', bottom: 0, left: 0, right: 0, padding: '12px 16px', paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 16px)' }}
+            style={{ padding: '8px 20px', paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 16px)', display: 'flex', flexDirection: 'column', gap: 8 }}
             onClick={e => e.stopPropagation()}
           >
-            {clips.length > 1 && (
-              <div style={{ textAlign: 'center', fontSize: 11, fontWeight: 700, color: 'rgba(255,255,255,0.5)', letterSpacing: 1, marginBottom: 8 }}>
-                {activeIndex + 1} / {clips.length}
+            {activeClip.title && <div style={{ fontSize: 15, fontWeight: 700, color: '#fff', lineHeight: 1.3 }}>{activeClip.title}</div>}
+            {clipDeleteError && <div style={{ fontSize: 11, color: '#e07070', fontWeight: 700 }}>{clipDeleteError}</div>}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
+              {/* Heart */}
+              {clipLikesAvailable && (
+                <div onClick={handleClipLike} style={{ display: 'flex', alignItems: 'center', gap: 5, cursor: 'pointer' }}>
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill={clipLikedByMe ? '#d4785a' : 'none'}>
+                    <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" stroke="#d4785a" strokeWidth="1.6" />
+                  </svg>
+                  {clipLikeCount > 0 && <span style={{ fontSize: 13, fontWeight: 700, color: '#fff' }}>{clipLikeCount}</span>}
+                </div>
+              )}
+              {/* Comment bubble */}
+              <div
+                onClick={() => setShowCommentSheet(true)}
+                style={{ display: 'flex', alignItems: 'center', gap: 5, cursor: 'pointer' }}
+              >
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+                  <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" stroke="rgba(255,255,255,0.7)" strokeWidth="1.6" strokeLinejoin="round" />
+                </svg>
+                {clipCommentCount > 0 && <span style={{ fontSize: 13, fontWeight: 700, color: '#fff' }}>{clipCommentCount}</span>}
               </div>
-            )}
-            {activeClip.title && <div style={{ fontSize: 16, fontWeight: 700, color: '#fff', lineHeight: 1.3, marginBottom: 8 }}>{activeClip.title}</div>}
-            {clipDeleteError && <div style={{ fontSize: 11, color: '#e07070', fontWeight: 700, marginBottom: 5 }}>{clipDeleteError}</div>}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <AddedByCard
-                label="Posted by"
-                avatarUrl={activeClip.profile?.avatar_url}
-                initials={(activeClip.profile?.first_name || activeClip.profile?.username || '?')[0].toUpperCase()}
-                username={activeClip.profile?.username || activeClip.profile?.first_name}
-                isAnonymous={!activeClip.profile}
-                targetUserId={activeClip.user_id}
-                friendship={posterFriendship}
-                onFriendshipChange={(status, row) => setPosterFriendship(prev => ({
-                  ...prev,
-                  status,
-                  friendshipId: row?.id ?? prev.friendshipId,
-                  isRequester: row ? row.requester_id === user.id : prev.isRequester,
-                }))}
-              />
-              <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)' }}>{relativeTime(activeClip.created_at)}</span>
             </div>
           </div>
+
+          {/* Comment sheet — slides up over the lightbox */}
+          {showCommentSheet && (
+            <div
+              style={{ position: 'absolute', inset: 0, zIndex: LAYERS.CONFIRM, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end' }}
+              onClick={() => setShowCommentSheet(false)}
+            >
+              <div
+                style={{ background: '#FDF8F0', borderRadius: '16px 16px 0 0', maxHeight: '75vh', overflowY: 'auto', padding: '8px 0 0' }}
+                onClick={e => e.stopPropagation()}
+              >
+                <div style={{ width: 36, height: 4, borderRadius: 2, background: '#d4c4b8', margin: '0 auto 12px' }} />
+                <CommentsSection
+                  spotId={activeClip.spot_id || ''}
+                  clipId={activeClip.id}
+                  user={user}
+                  onGoProfile={onGoProfile}
+                  onCountChange={setClipCommentCount}
+                />
+              </div>
+            </div>
+          )}
         </div>,
         document.body
       )}

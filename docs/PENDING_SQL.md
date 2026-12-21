@@ -71,3 +71,16 @@ and an RPC `spots_in_bbox(lat_min, lat_max, lng_min, lng_max)` returning up to
 **What unlocks after running:**
 - [FLAG] Map panning/zooming fires bbox queries that augment the global spot index
 - Faster map load in areas with many spots once 10k+ spots are in the database
+
+---
+
+## Part 2 (new) — Clip Comments + Likes
+
+**File:** `supabase/migrations/20261220000005_clip_comments_and_likes.sql`
+
+Adds a nullable `clip_id` column to `spot_comments` (so the existing CommentsSection
+can serve per-clip threads) and creates the `clip_likes` table (clip_id, user_id PK).
+
+**What unlocks after running:**
+- [FLAG] Comment sheet on each clip in the lightbox (swipe-up CommentsSection)
+- [FLAG] Heart icon + like count at the bottom of each clip in the lightbox
