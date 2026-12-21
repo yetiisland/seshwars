@@ -410,16 +410,23 @@ export function SunIcon({ color = '#c8a020' }) {
 }
 
 export function HomeIcon({ color = '#ffffff', size = 22, filled = false }) {
+  // Path matches the spec SVG (viewBox 24, scaled to 48 for consistency with other nav icons)
   return (
-    <svg width={size} height={size} viewBox="0 0 48 48" fill="none">
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       {filled ? (
-        <>
-          <path d="M6 22L24 6L42 22V44H30V32H18V44H6V22Z" fill={color} />
-        </>
+        <path
+          d="M3.5 10.2 12 3.5l8.5 6.7V19a1.5 1.5 0 0 1-1.5 1.5h-4.2v-5.6a1 1 0 0 0-1-1h-3.6a1 1 0 0 0-1 1v5.6H5A1.5 1.5 0 0 1 3.5 19z"
+          fill={color}
+        />
       ) : (
-        <>
-          <path d="M6 22L24 6L42 22V44H30V32H18V44H6V22Z" stroke={color} strokeWidth="3" strokeLinejoin="round" fill="none" />
-        </>
+        <path
+          d="M3.5 10.2 12 3.5l8.5 6.7V19a1.5 1.5 0 0 1-1.5 1.5h-4.2v-5.6a1 1 0 0 0-1-1h-3.6a1 1 0 0 0-1 1v5.6H5A1.5 1.5 0 0 1 3.5 19z"
+          stroke={color}
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          fill="none"
+        />
       )}
     </svg>
   )

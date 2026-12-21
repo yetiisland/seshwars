@@ -4,8 +4,8 @@ import { transformImageUrl } from '../utils/imageUrl'
 import { haversineDistance } from '../hooks/useGeolocation'
 import AddFriendButton from '../components/AddFriendButton'
 import InitialsAvatar from '../components/InitialsAvatar'
+import Navbar from '../components/Navbar'
 import { isPreviewOn } from '../lib/featureFlags'
-import { LAYERS } from '../lib/layers'
 
 const RADII = [25, 50, 100, 250, null] // null = nationwide
 const TARGET = 20
@@ -178,36 +178,9 @@ export default function HomeFeed({ isActive, user, friendIds, userLocation, onSp
 
   if (!isPreviewOn()) return null
 
-  const header = (
-    <div style={{ display: 'flex', alignItems: 'center', padding: '12px 14px 10px', background: '#FDF8F0', borderBottom: '1px solid #EAD8C8', gap: 10 }}>
-      <div style={{ flex: 1, fontSize: 18, fontWeight: 900, color: 'var(--text-primary)', letterSpacing: -0.3 }}>Home</div>
-      <div
-        onClick={onSearch}
-        style={{ width: 34, height: 34, borderRadius: 6, border: '1px solid #EAD8C8', background: '#FDF8F0', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
-      >
-        <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-          <circle cx="6" cy="6" r="4" stroke="#d4785a" strokeWidth="1.2" />
-          <line x1="9.5" y1="9.5" x2="13" y2="13" stroke="#d4785a" strokeWidth="1.2" strokeLinecap="round" />
-        </svg>
-      </div>
-      <div
-        onClick={onAddSpot}
-        style={{ display: 'flex', alignItems: 'center', gap: 5, background: '#d4785a', borderRadius: 6, padding: '7px 11px', cursor: 'pointer' }}
-      >
-        <svg width="11" height="11" viewBox="0 0 11 11" fill="none">
-          <line x1="5.5" y1="1" x2="5.5" y2="10" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" />
-          <line x1="1" y1="5.5" x2="10" y2="5.5" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" />
-        </svg>
-        <span style={{ fontSize: 11, fontWeight: 700, color: '#fff', letterSpacing: 0.5, textTransform: 'uppercase' }}>Drop a Spot</span>
-      </div>
-    </div>
-  )
-
   return (
     <div style={{ display: 'flex', flexDirection: 'column', flex: 1, background: '#F5EEE6', overflow: 'hidden' }}>
-      <div style={{ position: 'sticky', top: 0, zIndex: LAYERS.STICKY_HEADER }}>
-        {header}
-      </div>
+      <Navbar onAddSpot={onAddSpot} onSearch={onSearch} />
       <div className="scroll-area" style={{ padding: '12px 12px 0' }}>
         {!user && (
           <div style={{ background: '#FDF8F0', borderRadius: 10, padding: '12px 14px', marginBottom: 12, display: 'flex', alignItems: 'center', gap: 10, border: '1px solid #EAD8C8' }}>

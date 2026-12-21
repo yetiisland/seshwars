@@ -33,6 +33,10 @@ function relativeTime(ts) {
   return new Date(ts).toLocaleDateString()
 }
 
+// Module-level flag: set to false once we detect clip_id column is missing
+// (migration 005 not yet run). Avoids repeated failing queries across renders.
+let _clipIdColumnExists = true
+
 // Small salmon text-link — copied verbatim from the "Sign in to leave a
 // comment" link style further down this same file.
 const inlineLinkStyle = { fontSize: 11, color: '#d4785a', fontWeight: 700, cursor: 'pointer', textDecoration: 'underline' }
@@ -87,9 +91,19 @@ export default function CommentsSection({ spotId, clipId, user, onGoProfile, scr
 
   const fetchComments = useCallback(async () => {
     let query = supabase.from('spot_comments').select('*').eq('spot_id', spotId)
-    if (clipId) query = query.eq('clip_id', clipId)
-    else query = query.is('clip_id', null)
-    const { data, error } = await query.order('created_at', { ascending: true })
+    if (_clipIdColumnExists) {
+      if (clipId) query = query.eq('clip_id', clipId)
+      else query = query.is('clip_id', null)
+    } else if (clipId) {
+      return // column missing, can't fetch clip-specific comments
+    }
+    let { data, error } = await query.order('created_at', { ascending: true })
+    // clip_id column not yet migrated (42703 = undefined column) — fall back
+    if (error && (error.code === '42703' || error.message?.includes('clip_id'))) {
+      _clipIdColumnExists = false
+      if (clipId) return // can't filter by clip without the column
+      ;({ data, error } = await supabase.from('spot_comments').select('*').eq('spot_id', spotId).order('created_at', { ascending: true }))
+    }
     if (error || !data) return
     setComments(data)
     onCountChange?.(data.filter(c => !c.parent_id).length)
@@ -418,9 +432,11 @@ export default function CommentsSection({ spotId, clipId, user, onGoProfile, scr
     setSubmitError('')
     const { data: { user: currentUser }, error: authErr } = await supabase.auth.getUser()
     if (authErr || !currentUser) { setSubmitting(false); return }
+    const insertPayload = { spot_id: spotId, user_id: currentUser.id, content, parent_id: replyingTo?.id ?? null }
+    if (_clipIdColumnExists) insertPayload.clip_id = clipId ?? null
     const { data, error } = await supabase
       .from('spot_comments')
-      .insert({ spot_id: spotId, clip_id: clipId ?? null, user_id: currentUser.id, content, parent_id: replyingTo?.id ?? null })
+      .insert(insertPayload)
       .select()
       .single()
     setSubmitting(false)

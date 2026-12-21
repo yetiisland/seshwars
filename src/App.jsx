@@ -28,7 +28,6 @@ import SpotOverlay from './pages/SpotOverlay'
 import InitialsAvatar from './components/InitialsAvatar'
 import FriendActivityFeed from './components/FriendActivityFeed'
 import HomeFeed from './pages/HomeFeed'
-import EventsView from './pages/EventsView'
 import { LAYERS } from './lib/layers'
 import { isPreviewOn } from './lib/featureFlags'
 import { registerPushToken } from './lib/pushTokens'
@@ -45,7 +44,7 @@ const SEARCH_RADIUS_MILES = 100 / 1.60934
 
 function normalizeTab(t) {
   if (t === 'list' || t === 'map') return 'spots'
-  if (t === 'spots' || t === 'saved' || t === 'home' || t === 'events' || t === 'profile') return t
+  if (t === 'spots' || t === 'saved' || t === 'home' || t === 'profile') return t
   return 'spots'
 }
 
@@ -912,11 +911,6 @@ export default function App() {
                 />
               </div>
             )}
-            {isPreviewOn() && (
-              <div className="desktop-page-root" style={{ width: '100%', display: effectiveTab === 'events' ? 'flex' : 'none', flexDirection: 'column', flex: 1, minHeight: 0 }}>
-                <EventsView isActive={effectiveTab === 'events'} />
-              </div>
-            )}
           </div>
 
           {/* Spots view toggle pill for desktop */}
@@ -1073,11 +1067,6 @@ export default function App() {
                     onSearch={openSearch}
                     onAddSpot={openAdd}
                   />
-                </div>
-              )}
-              {isPreviewOn() && (
-                <div style={{ display: effectiveTab === 'events' ? 'flex' : 'none', flexDirection: 'column', flex: 1, minHeight: 0 }}>
-                  <EventsView isActive={effectiveTab === 'events'} />
                 </div>
               )}
             </>

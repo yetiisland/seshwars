@@ -261,6 +261,10 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
     }
   }, [user, likesAvailable, likedByMe, spot.id, onGoProfile])
 
+  const isAdmin = isAdminUser(user)
+  const isOwner = !!user && user.id === spot.added_by
+  const hasCoords = spot.latitude && spot.longitude
+
   const photos = useMemo(
     () => [...ownerPhotos, ...communityPhotos.map((c) => c.photo_url)],
     [ownerPhotos, communityPhotos]
@@ -290,10 +294,6 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [lightboxOpen, lightboxIndex, photos.length])
-
-  const isAdmin = isAdminUser(user)
-  const isOwner = !!user && user.id === spot.added_by
-  const hasCoords = spot.latitude && spot.longitude
 
   // ── Location static image ─────────────────────────────────────
   // Measures the Location container's own rendered size (so the Static
