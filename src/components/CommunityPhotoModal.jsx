@@ -6,20 +6,29 @@ import { checkPhotosSafe } from '../utils/moderation'
 import { LAYERS } from '../lib/layers'
 
 const MAX_BYTES = 25 * 1024 * 1024
+const MAX_PHOTOS = 10
 
 export default function CommunityPhotoModal({ spot, user, onAdded, onClose }) {
   const [uploading, setUploading] = useState(false)
+  const [progress, setProgress] = useState('')
   const [error, setError] = useState('')
   const fileRef = useRef()
 
   const handleFiles = async (e) => {
-    const files = Array.from(e.target.files)
+    let files = Array.from(e.target.files)
     if (!files.length) return
-    setError('')
+    if (files.length > MAX_PHOTOS) {
+      files = files.slice(0, MAX_PHOTOS)
+      setError(`Only the first ${MAX_PHOTOS} photos were selected.`)
+    } else {
+      setError('')
+    }
     setUploading(true)
 
     const addedUrls = []
-    for (const file of files) {
+    for (let idx = 0; idx < files.length; idx++) {
+      const file = files[idx]
+      setProgress(`Uploading ${idx + 1} of ${files.length}…`)
       if (file.size > MAX_BYTES) {
         setError(`${file.name} is too large. Max 25 MB.`)
         continue
@@ -63,9 +72,9 @@ export default function CommunityPhotoModal({ spot, user, onAdded, onClose }) {
     }
 
     setUploading(false)
+    setProgress('')
     if (addedUrls.length > 0) {
       onAdded(addedUrls)
-      onClose()
     }
   }
 
@@ -76,10 +85,11 @@ export default function CommunityPhotoModal({ spot, user, onAdded, onClose }) {
     >
       <div style={{ width: '100%', background: '#FDF8F0', borderRadius: '14px 14px 0 0', padding: '20px 20px calc(env(safe-area-inset-bottom) + 28px)', maxWidth: 480, margin: '0 auto' }}>
         <div style={{ width: 36, height: 4, borderRadius: 2, background: '#D0C4B8', margin: '0 auto 18px' }} />
-        <div style={{ fontSize: 15, fontWeight: 900, color: 'var(--text-primary)', letterSpacing: '1px', textTransform: 'uppercase', textAlign: 'center', marginBottom: 6 }}>Add a Photo</div>
-        <div style={{ fontSize: 11, color: 'var(--text-muted)', textAlign: 'center', marginBottom: 20 }}>Share your photos of {spot.title} with the community.</div>
+        <div style={{ fontSize: 15, fontWeight: 900, color: 'var(--text-primary)', letterSpacing: '1px', textTransform: 'uppercase', textAlign: 'center', marginBottom: 6 }}>Add Photos</div>
+        <div style={{ fontSize: 11, color: 'var(--text-muted)', textAlign: 'center', marginBottom: 20 }}>Share your photos of {spot.title} with the community. Up to {MAX_PHOTOS} photos.</div>
 
         {error && <div style={{ fontSize: 11, color: '#e07070', fontWeight: 700, textAlign: 'center', marginBottom: 12 }}>{error}</div>}
+        {progress && <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700, textAlign: 'center', marginBottom: 12 }}>{progress}</div>}
 
         <input
           ref={fileRef}
@@ -95,7 +105,7 @@ export default function CommunityPhotoModal({ spot, user, onAdded, onClose }) {
           disabled={uploading}
           style={{ width: '100%' }}
         >
-          {uploading ? 'Uploading...' : 'Choose Photos'}
+          {uploading ? progress || 'Uploading…' : 'Choose Photos'}
         </button>
         <button
           onClick={onClose}

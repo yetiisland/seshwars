@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import { useLocation } from 'react-router-dom'
 import { Capacitor } from '@capacitor/core'
 import { supabase } from '../lib/supabase'
@@ -6,6 +7,8 @@ import { isAdminUser } from '../lib/admin'
 import SpotDetail from './SpotDetail'
 import OpenInAppSheet from '../components/OpenInAppSheet'
 import { LAYERS } from '../lib/layers'
+import { isPreviewOn } from '../lib/featureFlags'
+import { BookmarkIcon, SettingsIcon, ShareIcon } from '../components/Icons'
 
 // Renders a spot's detail page ON TOP OF App (position:fixed, full screen,
 // above the tab content but below App's own TabBar) instead of replacing
@@ -20,6 +23,7 @@ export default function SpotOverlay({ slug, user, saved, hiddenIds, unhideSpot, 
   const stateSpot = location.state?.spot?.title ? location.state.spot : null
   const [spot, setSpot] = useState(stateSpot)
   const [loading, setLoading] = useState(!stateSpot)
+  const [showSettingsSheet, setShowSettingsSheet] = useState(false)
   const spotDetailRef = useRef(null)
 
   // Always fetches, even when stateSpot already gives us something to paint
@@ -137,20 +141,49 @@ export default function SpotOverlay({ slug, user, saved, hiddenIds, unhideSpot, 
             <path d="M8 2L4 6L8 10" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         </div>
-        <div style={{ flex: 1, textAlign: 'center', fontSize: 12, fontWeight: 700, color: 'var(--text-primary)', letterSpacing: '1px', textTransform: 'uppercase', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+        <div style={{
+          flex: 1, textAlign: 'center', fontWeight: 700, color: 'var(--text-primary)',
+          overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', padding: '0 8px',
+          ...(isPreviewOn()
+            ? { fontSize: 16, letterSpacing: 0, textTransform: 'none' }
+            : { fontSize: 12, letterSpacing: '1px', textTransform: 'uppercase' }),
+        }}>
           {spot.title}
         </div>
-        {(isOwner || isAdmin) ? (
-          <div
-            onClick={() => spotDetailRef.current?.handleEditClick()}
-            style={{ width: 32, height: 32, borderRadius: 6, border: '1.5px solid #d4785a', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flexShrink: 0 }}
-          >
-            <svg width="11" height="11" viewBox="0 0 14 14" fill="none">
-              <path d="M9.5 2L12 4.5L5 11.5H2.5V9L9.5 2Z" stroke="#d4785a" strokeWidth="1.3" strokeLinejoin="round" />
-            </svg>
+        {isPreviewOn() ? (
+          <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+            <div
+              onClick={() => onSavePress?.(spot)}
+              style={{ width: 32, height: 32, borderRadius: 6, border: '1.5px solid #d4785a', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
+            >
+              <BookmarkIcon color="#d4785a" size={18} filled={saved.has(spot.id)} />
+            </div>
+            <div
+              onClick={() => setShowSettingsSheet(true)}
+              style={{ width: 32, height: 32, borderRadius: 6, border: '1.5px solid #d4785a', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
+            >
+              <SettingsIcon color="#d4785a" size={16} />
+            </div>
+            <div
+              onClick={() => spotDetailRef.current?.triggerShare()}
+              style={{ width: 32, height: 32, borderRadius: 6, border: '1.5px solid #d4785a', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
+            >
+              <ShareIcon color="#d4785a" />
+            </div>
           </div>
         ) : (
-          <div style={{ width: 32 }} />
+          (isOwner || isAdmin) ? (
+            <div
+              onClick={() => spotDetailRef.current?.handleEditClick()}
+              style={{ width: 32, height: 32, borderRadius: 6, border: '1.5px solid #d4785a', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flexShrink: 0 }}
+            >
+              <svg width="11" height="11" viewBox="0 0 14 14" fill="none">
+                <path d="M9.5 2L12 4.5L5 11.5H2.5V9L9.5 2Z" stroke="#d4785a" strokeWidth="1.3" strokeLinejoin="round" />
+              </svg>
+            </div>
+          ) : (
+            <div style={{ width: 32 }} />
+          )
         )}
       </div>
 
@@ -164,8 +197,6 @@ export default function SpotOverlay({ slug, user, saved, hiddenIds, unhideSpot, 
           onBack={onBack}
           userLocation={userLocation}
           onEditSuccess={(updatedSpot) => {
-            // Edit success passes the saved row — merge it and stay on this page.
-            // Reject/delete call with no argument — the spot is gone, navigate away.
             if (updatedSpot) setSpot(prev => ({ ...prev, ...updatedSpot }))
             else onBack()
           }}
@@ -180,6 +211,25 @@ export default function SpotOverlay({ slug, user, saved, hiddenIds, unhideSpot, 
       </div>
 
       <OpenInAppSheet spot={spot} onHeight={onSheetPad} />
+
+      {/* [FLAG] Settings sheet */}
+      {showSettingsSheet && createPortal(
+        <div className="modal-overlay" onClick={() => setShowSettingsSheet(false)}>
+          <div className="modal-sheet" onClick={e => e.stopPropagation()}>
+            <div className="modal-handle" />
+            {(isOwner || isAdmin) && (
+              <div
+                className="modal-row"
+                onClick={() => { setShowSettingsSheet(false); spotDetailRef.current?.handleEditClick() }}
+              >
+                <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-primary)' }}>Edit Spot</div>
+              </div>
+            )}
+            <div className="modal-cancel" onClick={() => setShowSettingsSheet(false)}>Cancel</div>
+          </div>
+        </div>,
+        document.body
+      )}
     </div>
   )
 }

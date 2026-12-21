@@ -610,6 +610,29 @@ export default function App() {
     return () => window.removeEventListener('seshwars:spots-changed', handler)
   }, [refetch])
 
+  // Push notification: foreground toast + tap deep link
+  useEffect(() => {
+    const onReceived = (e) => {
+      const { title, body } = e.detail || {}
+      if (title || body) showToast(body || title)
+    }
+    const onOpenSpot = (e) => {
+      const { slug } = e.detail || {}
+      if (slug) navigateRef.current(`/spots/${slug}`)
+    }
+    const onOpenNotifications = () => {
+      handleTabChange('profile')
+    }
+    window.addEventListener('seshwars:push-received', onReceived)
+    window.addEventListener('seshwars:open-spot', onOpenSpot)
+    window.addEventListener('seshwars:open-notifications', onOpenNotifications)
+    return () => {
+      window.removeEventListener('seshwars:push-received', onReceived)
+      window.removeEventListener('seshwars:open-spot', onOpenSpot)
+      window.removeEventListener('seshwars:open-notifications', onOpenNotifications)
+    }
+  }, [])
+
   const handleFiltersChange = useCallback((f) => { _cachedFilters = f; setFilters(f) }, [])
   const handleDistanceChange = useCallback((d) => { _cachedDistance = d; setDistanceRadius(d) }, [])
   const handleSortModeChange = useCallback((m) => { _cachedSortMode = m; setSortMode(m) }, [])

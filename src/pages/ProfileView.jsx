@@ -18,6 +18,7 @@ import TrickListPage from './TrickListPage'
 import AddFriendButton from '../components/AddFriendButton'
 import InitialsAvatar from '../components/InitialsAvatar'
 import { LAYERS } from '../lib/layers'
+import { unregisterPushToken } from '../lib/pushTokens'
 import { TrickListIcon, ProfileIcon, HiddenEyeIcon } from '../components/Icons'
 import { transformImageUrl } from '../utils/imageUrl'
 import { openLocationSettings } from '../lib/locationSettings'
@@ -684,6 +685,7 @@ export default function ProfileView({ user, spots, onAddSpot, showNav = true, on
   }
 
   const handleSignOut = async () => {
+    if (user?.id) await unregisterPushToken(user.id)
     await supabase.auth.signOut()
   }
 
@@ -691,6 +693,7 @@ export default function ProfileView({ user, spots, onAddSpot, showNav = true, on
     setDeleteLoading(true)
     setDeleteError('')
     try {
+      if (user?.id) await unregisterPushToken(user.id)
       const { error } = await supabase.functions.invoke('delete-account')
       if (error) throw error
       await supabase.auth.signOut()
