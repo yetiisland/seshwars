@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Sesh Wars — Feature Build Review</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 860px; margin: 24px auto; padding: 0 20px; color: #222; background: #FDF8F0; }
+    h1 { font-size: 22px; color: #d4785a; margin-bottom: 4px; }
+    p.subtitle { color: #888; font-size: 13px; margin: 0 0 20px; }
+    h2 { font-size: 16px; margin: 28px 0 8px; padding-bottom: 4px; border-bottom: 2px solid #EAD8C8; color: #2a1e14; }
+    h3 { font-size: 13px; font-weight: 700; color: #3D4454; margin: 14px 0 6px; }
+    p, li { font-size: 13px; line-height: 1.6; margin: 0 0 6px; }
+    ul { margin: 0 0 10px; padding-left: 20px; }
+    code { font-family: monospace; background: #f0e8de; border-radius: 3px; padding: 1px 5px; font-size: 12px; }
+    pre { background: #f0e8de; border-radius: 6px; padding: 12px 14px; font-size: 12px; overflow-x: auto; margin: 10px 0; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 10px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; }
+    .live { background: #DFEEDF; color: #3d6830; }
+    .flag { background: #fff3cd; color: #7a5c00; }
+    .doc { background: #E8EAF0; color: #3D4454; }
+    .migration-box { background: #fff; border: 1px solid #EAD8C8; border-radius: 8px; padding: 14px 16px; margin: 10px 0; }
+    .migration-box code { background: #f8f4f0; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; margin: 10px 0; }
+    th { background: #f0e8de; padding: 7px 10px; text-align: left; border-bottom: 2px solid #d4785a; }
+    td { padding: 7px 10px; border-bottom: 1px solid #eee; vertical-align: top; }
+    .section-divider { border: none; border-top: 1px solid #EAD8C8; margin: 28px 0; }
+    .commit { font-size: 11px; color: #aaa; font-family: monospace; }
+  </style>
+</head>
+<body>
+
+<h1>Sesh Wars — Feature Build Review</h1>
+<p class="subtitle">Generated 2026-12-21. All 11 parts + pending SQL.</p>
+
+<!-- ================================================================ -->
+<h2>Pending SQL Migrations</h2>
+<p>Run these in order against the production Supabase database before deploying features that depend on them. Each script is idempotent (IF NOT EXISTS guards).</p>
+
+<div class="migration-box">
+  <strong>Part 2 — Community Photos</strong><br>
+  <code>supabase/migrations/20261220000001_spot_community_photos.sql</code><br><br>
+  Creates the <code>spot_community_photos</code> table.<br>
+  <ul>
+    <li>Community photos load appended after owner photos in SpotDetail</li>
+    <li>[FLAG] "Be the first to add a photo" CTA on spots with no photos</li>
+    <li>[FLAG] Last gallery tile "Got photos of this spot? Add yours"</li>
+  </ul>
+</div>
+
+<div class="migration-box">
+  <strong>Part 4 — Spot Likes</strong><br>
+  <code>supabase/migrations/20261220000002_spot_likes.sql</code><br><br>
+  Creates the <code>spot_likes</code> table (spot_id, user_id PK).<br>
+  <ul>
+    <li>[FLAG] Heart icon in action row with like count</li>
+    <li>[FLAG] Double-tap big photo = like animation</li>
+  </ul>
+</div>
+
+<div class="migration-box">
+  <strong>Part 6 — Device Tokens</strong><br>
+  <code>supabase/migrations/20261220000003_device_tokens.sql</code><br><br>
+  Creates the <code>device_tokens</code> table for APNs/FCM tokens.<br>
+  Also deploy: <code>supabase/functions/send-push/index.ts</code> after adding APNs/FCM secrets.
+  See <code>docs/PUSH_SETUP.md</code> for full setup steps.<br>
+  <ul>
+    <li>[FLAG] Push token registered on native login</li>
+    <li>send-push Edge Function dispatches APNs (iOS) + FCM (Android)</li>
+  </ul>
+</div>
+
+<div class="migration-box">
+  <strong>Part 7 — Bbox Index + RPC</strong><br>
+  <code>supabase/migrations/20261220000004_spots_bbox_index.sql</code><br><br>
+  Composite index on <code>(latitude, longitude)</code> and <code>spots_in_bbox()</code> RPC.<br>
+  <ul>
+    <li>[FLAG] Map panning fires bbox queries augmenting global spot index</li>
+    <li>Faster map loads as spot count grows past 10k</li>
+  </ul>
+</div>
+
+<div class="migration-box">
+  <strong>Clip Comments + Likes</strong><br>
+  <code>supabase/migrations/20261220000005_clip_comments_and_likes.sql</code><br><br>
+  Adds nullable <code>clip_id</code> to <code>spot_comments</code> and creates <code>clip_likes</code> table.<br>
+  <ul>
+    <li>[FLAG] Per-clip comment thread in lightbox (CommentsSection reused with clipId prop)</li>
+    <li>[FLAG] Heart + like count at the bottom of each clip in the lightbox</li>
+  </ul>
+</div>
+
+<div class="migration-box">
+  <strong>Home Feed Indexes</strong><br>
+  <code>supabase/migrations/20261220000006_home_feed_rpc.sql</code><br><br>
+  Partial indexes on <code>created_at DESC</code> for spots, reviews, photos, and clips feed tables.<br>
+  <ul>
+    <li>[FLAG] Home feed chronological queries run faster as row counts grow</li>
+  </ul>
+</div>
+
+<hr class="section-divider">
+
+<!-- ================================================================ -->
+<h2>Feature Flag System <span class="badge live">live</span></h2>
+<ul>
+  <li>Admin-only "Preview new features" toggle in Settings (visible only for <code>taylorselgas@gmail.com</code>)</li>
+  <li>Stored in <code>localStorage</code> under key <code>sw_preview_features</code></li>
+  <li><code>src/lib/featureFlags.js</code> — exports <code>isPreviewOn()</code> and <code>setPreviewOn(on)</code></li>
+  <li>Toggle UI in ProfileView settings sheet (Developer section)</li>
+</ul>
+<h3>Files changed</h3>
+<ul>
+  <li><code>src/lib/featureFlags.js</code> — new</li>
+  <li><code>src/pages/ProfileView.jsx</code> — Developer section with toggle</li>
+</ul>
+
+<hr class="section-divider">
+
+<!-- ================================================================ -->
+<h2>Part 1 — SEO <span class="badge live">live</span></h2>
+<ul>
+  <li><code>/sitemap.xml</code> — Vercel serverless function, paginates all public+approved spots, 6hr cache</li>
+  <li><code>/robots.txt</code> — public, points to sitemap</li>
+  <li>Spot page meta tags: title (<code>&lt;Title&gt; | &lt;Type&gt; in &lt;City&gt;, &lt;State&gt; | Sesh Wars</code>), description, canonical URL</li>
+  <li>JSON-LD schema.org <code>Place</code> with geo, address, image, url</li>
+  <li>Non-public spots: <code>noindex</code> meta + <code>no-store</code> cache</li>
+</ul>
+<h3>Files changed</h3>
+<ul>
+  <li><code>api/sitemap.js</code> — new Vercel function</li>
+  <li><code>api/spot/[slug].js</code> — updated meta + JSON-LD</li>
+  <li><code>public/robots.txt</code> — new</li>
+  <li><code>vercel.json</code> — updated rewrites</li>
+</ul>
+
+<hr class="section-divider">
+
+<!-- ================================================================ -->
+<h2>Part 2 — Community Photos <span class="badge live">live (SQL pending)</span></h2>
+<ul>
+  <li>Logged-in users can add photos to any public spot</li>
+  <li>Upload compresses image, runs Sightengine moderation, inserts into <code>spot_community_photos</code></li>
+  <li>App detects missing table (<code>42P01</code>) and silently hides feature until SQL runs</li>
+  <li>Community photos merged into gallery strip after owner photos</li>
+  <li>[FLAG] "Be the first to add a photo" CTA when no photos + table present</li>
+  <li>[FLAG] Last gallery slide is "Got photos? Add yours" tile</li>
+</ul>
+<h3>Files changed</h3>
+<ul>
+  <li><code>src/components/CommunityPhotoModal.jsx</code> — new</li>
+  <li><code>src/pages/SpotDetail.jsx</code> — gallery + community photo hooks</li>
+  <li><code>supabase/migrations/20261220000001_spot_community_photos.sql</code> — new</li>
+</ul>
+
+<hr class="section-divider">
+
+<!-- ================================================================ -->
+<h2>Part 3 — Data Cleanup <span class="badge live">live (scripts run)</span></h2>
+<ul>
+  <li><strong>DSL title cleanup</strong>: 107 titles fixed (loop-replace letter-hyphen-letter, Title Case, 40-char truncation removing trailing small words)</li>
+  <li><strong>DSL description cleanup</strong>: 11 descriptions cleaned (em/en dash replace, semicolons, forbidden words)</li>
+  <li><strong>Skatepark address geocoding</strong>: 6 US addresses filled from Mapbox reverse-geocode; 3 non-US listed</li>
+  <li><strong>Duplicate spot review</strong>: 0 duplicate pairs found across 4,724 spots with coordinates</li>
+</ul>
+<h3>Scripts</h3>
+<ul>
+  <li><code>scripts/cleanup-dsl-titles.mjs</code></li>
+  <li><code>scripts/cleanup-dsl-descriptions.mjs</code></li>
+  <li><code>scripts/fix-skatepark-addresses.mjs</code></li>
+  <li><code>scripts/find-duplicate-spots.mjs</code> — read-only HTML report output</li>
+</ul>
+
+<hr class="section-divider">
+
+<!-- ================================================================ -->
+<h2>Part 4 — Spot Page Instagram Redesign <span class="badge flag">[FLAG]</span></h2>
+<ul>
+  <li>Thumbnail strip (52x52, horizontal scroll) below hero — shows active border on current photo</li>
+  <li>User row: avatar, @username, relative time since added — taps to profile</li>
+  <li>GET DIRECTIONS bar: full-width salmon bar replacing old button (old button hidden when flag on)</li>
+  <li>Action row: heart (like count, optimistic), comment bubble (scrolls to CommentsSection), share, bookmark</li>
+  <li>Like + unlike with optimistic update + rollback on error</li>
+  <li>Double-tap hero photo = like animation (800ms heart overlay)</li>
+  <li>App detects missing <code>spot_likes</code> table and hides like UI until SQL runs</li>
+</ul>
+<h3>Files changed</h3>
+<ul>
+  <li><code>src/pages/SpotDetail.jsx</code></li>
+  <li><code>supabase/migrations/20261220000002_spot_likes.sql</code> — new</li>
+</ul>
+
+<hr class="section-divider">
+
+<!-- ================================================================ -->
+<h2>Part 5 — Friend Activity Feed <span class="badge flag">[FLAG] (superseded by Part 11)</span></h2>
+<ul>
+  <li>FRIENDS segment was added to the LIST / MAP toggle pill — <strong>removed in Part 11</strong> (activity moved to its own Home tab)</li>
+  <li><code>FriendActivityFeed.jsx</code> component remains mounted but is no longer reachable from the UI; the Home tab's HomeFeed replaces it</li>
+</ul>
+<h3>Files</h3>
+<ul>
+  <li><code>src/components/FriendActivityFeed.jsx</code></li>
+  <li><code>src/App.jsx</code></li>
+</ul>
+
+<hr class="section-divider">
+
+<!-- ================================================================ -->
+<h2>Part 6 — Push Notification Groundwork <span class="badge live">live (SQL + deploy pending)</span></h2>
+<ul>
+  <li><code>@capacitor/push-notifications@8</code> installed</li>
+  <li><code>src/lib/pushTokens.js</code> — <code>registerPushToken(userId)</code>: requests permission, registers, upserts token</li>
+  <li>[FLAG] Token registration fires on SIGNED_IN event (native only, flag-gated)</li>
+  <li><code>supabase/functions/send-push/index.ts</code> — Edge Function (NOT deployed): APNs JWT + FCM HTTP v1</li>
+  <li><code>docs/PUSH_SETUP.md</code> — step-by-step APNs key, Firebase, Xcode capabilities, secrets setup</li>
+</ul>
+<h3>Files changed</h3>
+<ul>
+  <li><code>package.json</code> — added @capacitor/push-notifications</li>
+  <li><code>src/lib/pushTokens.js</code> — new</li>
+  <li><code>src/App.jsx</code> — registerPushToken on SIGNED_IN</li>
+  <li><code>supabase/functions/send-push/index.ts</code> — new (not deployed)</li>
+  <li><code>supabase/migrations/20261220000003_device_tokens.sql</code> — new</li>
+  <li><code>docs/PUSH_SETUP.md</code> — new</li>
+</ul>
+
+<hr class="section-divider">
+
+<!-- ================================================================ -->
+<h2>Part 7 — Map Bbox Loading <span class="badge flag">[FLAG] (SQL pending)</span></h2>
+<ul>
+  <li>When flag on: map fires <code>spots_in_bbox()</code> RPC on every move-end (500ms debounce)</li>
+  <li>Results accumulated in a <code>bboxCacheRef</code> map (spots once loaded, stay loaded)</li>
+  <li>Merged with global <code>spots</code> prop — global (private/unlisted) spots take precedence</li>
+  <li>Initial bbox load fires 100ms after map loads</li>
+  <li>DEV console logs: <code>[bbox] N spots in Xms · YKB · Z new in view</code></li>
+  <li>When flag off: existing full index load completely unchanged</li>
+</ul>
+<h3>Files changed</h3>
+<ul>
+  <li><code>src/pages/MapView.jsx</code> — bbox callbacks + effectiveSpots merge</li>
+  <li><code>supabase/migrations/20261220000004_spots_bbox_index.sql</code> — new</li>
+</ul>
+
+<hr class="section-divider">
+
+<!-- ================================================================ -->
+<h2>Part 8 — Shop Subscription Plan <span class="badge doc">doc only</span></h2>
+<ul>
+  <li>Three tiers: Starter ($9/mo), Pro ($19/mo), Premium ($39/mo)</li>
+  <li>Annual options (save ~20%) + one-time lifetime (Pro $299, Premium $599)</li>
+  <li>What shops get: verified badge, link in bio, expanded gallery, weekly stats email, priority placement, event posts</li>
+  <li>Billing via Stripe Subscriptions + one-time Checkout</li>
+  <li>Implementation notes: <code>subscription_tier</code> column, Stripe webhook edge function, stats cron</li>
+</ul>
+<h3>File</h3>
+<ul>
+  <li><code>docs/SHOP_SUBSCRIPTIONS_PLAN.md</code></li>
+</ul>
+
+<hr class="section-divider">
+
+<!-- ================================================================ -->
+<h2>Part 9 — Spot Page Revisions <span class="badge flag">[FLAG]</span></h2>
+<ul>
+  <li>Header: share icon (everyone) + settings gear (owner/admin only) replace pencil/bookmark</li>
+  <li>User row above hero: avatar, @username, "Added X ago"; Follow/Follow Back/Requested/Friends button (hidden on own spots, opens auth when logged out)</li>
+  <li>Gallery: satellite image slide (Mapbox static + salmon pin) added after owner/community photos; "Got photos? Add yours" tile at end; thumbnail strip centers when not overflowing; dots removed</li>
+  <li>GET DIRECTIONS bar: road-sign-diamond SVG icon + distance in cream to its left</li>
+  <li>Title row: heart + count, comment bubble + count, rating card (non-FLAG shows distance + Trick List + Share)</li>
+  <li>"Trick List" and "Post a Clip" side-by-side full-width buttons under About</li>
+  <li>Action row, Location section, publisher+rating row all removed (FLAG on)</li>
+  <li>"Report this spot" moved to very bottom</li>
+</ul>
+<h3>Files changed</h3>
+<ul>
+  <li><code>src/pages/SpotDetail.jsx</code></li>
+  <li><code>src/components/AddFriendButton.jsx</code> — added <code>labels</code> prop</li>
+  <li><code>src/components/Icons.jsx</code> — added <code>HomeIcon</code>, <code>CalendarIcon</code></li>
+</ul>
+
+<hr class="section-divider">
+
+<!-- ================================================================ -->
+<h2>Part 10 — Clip Lightbox <span class="badge flag">[FLAG] (SQL pending)</span></h2>
+<ul>
+  <li>Swipe left/right through all clips in a spot</li>
+  <li>Top bar: poster avatar, @username, time, Follow/Follow Back/Requested/Friends button, close (X)</li>
+  <li>Dot indicators showing clip count and active index</li>
+  <li>Bottom: heart + like count, comment bubble + count</li>
+  <li>Tapping comment bubble slides up CommentsSection filtered to that clip (<code>clipId</code> prop)</li>
+  <li>ClipsSection exported as <code>forwardRef</code>; exposes <code>openUpload()</code> for "Post a Clip" button in SpotDetail</li>
+  <li>"Community Clips" section label removed</li>
+  <li>App detects missing <code>clip_likes</code> table and silently hides like UI until SQL runs</li>
+</ul>
+<h3>Files changed</h3>
+<ul>
+  <li><code>src/components/ClipsSection.jsx</code> — forwardRef, lightbox redesign, like + comment sheet</li>
+  <li><code>src/components/CommentsSection.jsx</code> — added <code>clipId</code> prop, <code>onCountChange</code> callback</li>
+  <li><code>src/pages/SpotDetail.jsx</code> — <code>clipsSectionRef</code>, comment count state, "Post a Clip" button</li>
+  <li><code>supabase/migrations/20261220000005_clip_comments_and_likes.sql</code> — new</li>
+</ul>
+
+<hr class="section-divider">
+
+<!-- ================================================================ -->
+<h2>Part 11 — Navigation + Home Feed <span class="badge flag">[FLAG] (SQL pending)</span></h2>
+<ul>
+  <li>5-tab nav (Spots, Saved, Home, Events, Profile) behind flag; <code>getNavTabs()</code> returns 3 or 5 based on flag</li>
+  <li>FRIENDS segment removed from LIST/MAP toggle pill (activity now lives in Home tab)</li>
+  <li>Home feed: friends + nearby activity newest first; radius widening 25→50→100→250mi→nationwide until 20 items; activity types: new spots, photos, ratings, clips; full-width 16:9 photo cards; skeleton loading; logged-out card; infinite scroll via Load More</li>
+  <li>Events tab: placeholder "Events Coming Soon" page with calendar icon</li>
+</ul>
+<h3>Files changed</h3>
+<ul>
+  <li><code>src/lib/navTabs.js</code> — 5-tab config + <code>getNavTabs()</code></li>
+  <li><code>src/components/TabBar.jsx</code> — uses <code>getNavTabs()</code></li>
+  <li><code>src/pages/HomeFeed.jsx</code> — new</li>
+  <li><code>src/pages/EventsView.jsx</code> — new</li>
+  <li><code>src/App.jsx</code> — HomeFeed + EventsView mounts, normalizeTab updated, FRIENDS pill removed</li>
+  <li><code>supabase/migrations/20261220000006_home_feed_rpc.sql</code> — new</li>
+</ul>
+
+<hr class="section-divider">
+
+<!-- ================================================================ -->
+<h2>Git log (all parts)</h2>
+<pre id="commits">b121d40  Part 4: Spot page Instagram redesign [FLAG]
+de2adc6  Part 5: Friend activity feed [FLAG]
+1173df8  Part 6: Push notification groundwork
+2f4036e  Part 7: Map bbox loading [FLAG]
+779b29c  Part 8: Shop subscriptions plan doc
+(session)  Part 9: Spot page revisions [FLAG]
+(session)  Part 10: Clip lightbox [FLAG]
+e787e95  Part 11: 5-tab nav, Home feed, Events placeholder [FLAG]</pre>
+
+</body>
+</html>
