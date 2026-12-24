@@ -66,7 +66,7 @@ function getThumbnail(clip) {
   return null
 }
 
-const ClipsSection = forwardRef(function ClipsSection({ spotId, user, onGoProfile, isAdmin = false }, ref) {
+const ClipsSection = forwardRef(function ClipsSection({ spotId, user, onGoProfile, isAdmin = false, noDivider = false }, ref) {
   const [clips, setClips] = useState([])
   const [showModal, setShowModal] = useState(false)
   const [modalClosing, setModalClosing] = useState(false)
@@ -356,7 +356,7 @@ const ClipsSection = forwardRef(function ClipsSection({ spotId, user, onGoProfil
 
   return (
     <div>
-      <div className="divider" />
+      {!noDivider && <div className="divider" />}
 
       {clips.length === 0 ? null : (
         <div style={{ position: 'relative', margin: '0 -14px 12px' }}>

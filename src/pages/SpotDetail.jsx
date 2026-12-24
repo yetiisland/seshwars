@@ -103,6 +103,7 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
   const [publisherAvatar, setPublisherAvatar] = useState(null)
   const [publisherInitial, setPublisherInitial] = useState('')
   const [publisherUsername, setPublisherUsername] = useState('')
+  const [publisherFetched, setPublisherFetched] = useState(false)
   const [publisherFriendship, setPublisherFriendship] = useState(null)
 
   // ── Edit state ────────────────────────────────────────────────
@@ -343,19 +344,24 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
           if (data.first_name) setPublisherInitial(data.first_name[0].toUpperCase())
           if (data.username) setPublisherUsername(data.username)
           else if (data.first_name) setPublisherUsername(data.first_name)
+          setPublisherFetched(true)
         } else {
           if (isOwner && user?.id) {
-            // Also try current user's profile for the avatar/current username
             supabase.from('profiles').select('avatar_url, first_name, username').eq('id', user.id).maybeSingle()
               .then(({ data: d }) => {
                 if (d?.avatar_url) setPublisherAvatar(d.avatar_url)
                 if (d?.first_name) setPublisherInitial(d.first_name[0].toUpperCase())
                 if (d?.username) setPublisherUsername(d.username)
                 else if (d?.first_name) setPublisherUsername(d.first_name)
+                setPublisherFetched(true)
               })
+          } else {
+            setPublisherFetched(true)
           }
         }
       })
+    } else {
+      setPublisherFetched(true)
     }
   }, [spot.id, user?.id])
 
@@ -924,57 +930,86 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
       <div className="scroll-area" ref={scrollAreaRef}>
 
         {/* ── [FLAG] User row — above hero ─────────────────── */}
-        {isPreviewOn() && spot.added_by && spot.added_by !== user?.id && (
-          <div style={{ background: '#FDF8F0', padding: '10px 14px 6px', display: 'flex', alignItems: 'center', gap: 10 }}>
-            <div
-              style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, cursor: 'pointer', minWidth: 0 }}
-              onClick={() => { if (spot.added_by) onGoProfile?.({ id: spot.added_by, username: publisherUsername, avatar_url: publisherAvatar }) }}
-            >
-              <div style={{ width: 36, height: 36, borderRadius: '50%', overflow: 'hidden', background: '#EAD8C8', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                {publisherAvatar
-                  ? <img src={publisherAvatar} alt="" width="36" height="36" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                  : <span style={{ fontSize: 14, fontWeight: 700, color: '#d4785a' }}>{publisherInitial}</span>
-                }
+        {isPreviewOn() && (
+          <div style={{ background: '#FDF8F0', padding: '10px 8px 6px', display: 'flex', alignItems: 'center', gap: 10 }}>
+            {!spot.added_by || (publisherFetched && !publisherUsername && !publisherInitial && !publisherAvatar) ? (
+              /* "Added by Sesh Wars" fallback */
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1 }}>
+                <div style={{ width: 36, height: 36, borderRadius: '50%', background: '#d4785a', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <span style={{ fontSize: 11, fontWeight: 900, color: '#fff', letterSpacing: 0.5 }}>SW</span>
+                </div>
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)' }}>Sesh Wars</div>
+                  {spot.created_at && (
+                    <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                      {'Added ' + (() => {
+                        const ms = Date.now() - new Date(spot.created_at).getTime()
+                        const days = Math.floor(ms / 86400000)
+                        if (days < 1) return 'today'
+                        if (days < 7) return `${days}d ago`
+                        if (days < 30) return `${Math.floor(days / 7)}w ago`
+                        if (days < 365) return `${Math.floor(days / 30)}mo ago`
+                        return `${Math.floor(days / 365)}y ago`
+                      })()}
+                    </div>
+                  )}
+                </div>
               </div>
-              <div style={{ minWidth: 0 }}>
-                <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>@{publisherUsername || 'unknown'}</div>
-                {spot.created_at && (
-                  <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                    {'Added ' + (() => {
-                      const ms = Date.now() - new Date(spot.created_at).getTime()
-                      const days = Math.floor(ms / 86400000)
-                      if (days < 1) return 'today'
-                      if (days < 7) return `${days}d ago`
-                      if (days < 30) return `${Math.floor(days / 7)}w ago`
-                      if (days < 365) return `${Math.floor(days / 30)}mo ago`
-                      return `${Math.floor(days / 365)}y ago`
-                    })()}
-                  </div>
-                )}
-              </div>
-            </div>
-            {/* Follow button */}
-            {user ? (
-              <AddFriendButton
-                targetUserId={spot.added_by}
-                friendshipStatus={publisherFriendship?.status ?? null}
-                isRequester={publisherFriendship?.isRequester ?? false}
-                friendshipId={publisherFriendship?.friendshipId ?? null}
-                onChange={(status, row) => setPublisherFriendship(prev => ({
-                  ...prev,
-                  status,
-                  friendshipId: row?.id ?? prev?.friendshipId,
-                  isRequester: row ? row.requester_id === user.id : prev?.isRequester,
-                }))}
-                labels={{ add: 'Follow +', accept: 'Follow Back +', pending: 'Requested', accepted: 'Friends' }}
-              />
             ) : (
-              <div
-                onClick={() => onGoProfile?.()}
-                style={{ flexShrink: 0, background: '#d4785a', border: 'none', borderRadius: 6, padding: '5px 12px', cursor: 'pointer', display: 'flex', alignItems: 'center' }}
-              >
-                <span style={{ fontSize: 10, fontWeight: 700, color: '#fff', letterSpacing: 0.5, textTransform: 'uppercase', lineHeight: 1 }}>Follow +</span>
-              </div>
+              /* Real user row */
+              <>
+                <div
+                  style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, cursor: 'pointer', minWidth: 0 }}
+                  onClick={() => onGoProfile?.({ id: spot.added_by, username: publisherUsername, avatar_url: publisherAvatar })}
+                >
+                  <div style={{ width: 36, height: 36, borderRadius: '50%', overflow: 'hidden', background: '#EAD8C8', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    {publisherAvatar
+                      ? <img src={publisherAvatar} alt="" width="36" height="36" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                      : <span style={{ fontSize: 14, fontWeight: 700, color: '#d4785a' }}>{publisherInitial}</span>
+                    }
+                  </div>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>@{publisherUsername || '…'}</div>
+                    {spot.created_at && (
+                      <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                        {'Added ' + (() => {
+                          const ms = Date.now() - new Date(spot.created_at).getTime()
+                          const days = Math.floor(ms / 86400000)
+                          if (days < 1) return 'today'
+                          if (days < 7) return `${days}d ago`
+                          if (days < 30) return `${Math.floor(days / 7)}w ago`
+                          if (days < 365) return `${Math.floor(days / 30)}mo ago`
+                          return `${Math.floor(days / 365)}y ago`
+                        })()}
+                      </div>
+                    )}
+                  </div>
+                </div>
+                {spot.added_by !== user?.id && (
+                  user ? (
+                    <AddFriendButton
+                      targetUserId={spot.added_by}
+                      friendshipStatus={publisherFriendship?.status ?? null}
+                      isRequester={publisherFriendship?.isRequester ?? false}
+                      friendshipId={publisherFriendship?.friendshipId ?? null}
+                      onChange={(status, row) => setPublisherFriendship(prev => ({
+                        ...prev,
+                        status,
+                        friendshipId: row?.id ?? prev?.friendshipId,
+                        isRequester: row ? row.requester_id === user.id : prev?.isRequester,
+                      }))}
+                      labels={{ add: 'Follow +', accept: 'Follow Back +', pending: 'Requested', accepted: 'Friends' }}
+                    />
+                  ) : (
+                    <div
+                      onClick={() => onGoProfile?.()}
+                      style={{ flexShrink: 0, background: '#d4785a', border: 'none', borderRadius: 6, padding: '5px 12px', cursor: 'pointer', display: 'flex', alignItems: 'center' }}
+                    >
+                      <span style={{ fontSize: 10, fontWeight: 700, color: '#fff', letterSpacing: 0.5, textTransform: 'uppercase', lineHeight: 1 }}>Follow +</span>
+                    </div>
+                  )
+                )}
+              </>
             )}
           </div>
         )}
@@ -1103,8 +1138,17 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
             )}
           </div>
 
-          {/* Top-right: hide/unhide + share + settings gear (owner/admin only) */}
+          {/* Top-right: save (flag ON) + hide/unhide + share + settings gear (owner/admin only) */}
           <div style={{ position: 'absolute', top: 10, right: 12, zIndex: LAYERS.PAGE_CONTENT + 10, display: 'flex', gap: 6 }}>
+            {isPreviewOn() && (
+              <div
+                onClick={e => { e.stopPropagation(); onSavePress?.(spot) }}
+                onTouchStart={e => e.stopPropagation()}
+                style={{ width: 34, height: 34, borderRadius: 6, background: 'rgba(245,230,224,0.92)', border: '1px solid #e8c0b0', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
+              >
+                <BookmarkIcon color="#d4785a" size={16} filled={saved} />
+              </div>
+            )}
             {isHidden && user ? (
               <div
                 onClick={e => { e.stopPropagation(); setShowUnhideModal(true) }}
@@ -1214,7 +1258,7 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
               {photos.map((photo, i) => (
                 <div
                   key={i}
-                  onClick={() => { setPhotoIndex(i); setLightboxIndex(i); resetLbZoom(); setLightboxOpen(true) }}
+                  onClick={() => { setPhotoIndex(i); setTransitioning(true) }}
                   style={{ flexShrink: 0, height: 52, aspectRatio: '4 / 3', borderRadius: 6, overflow: 'hidden', cursor: 'pointer', border: i === photoIndex ? '2px solid #d4785a' : '2px solid transparent', boxSizing: 'border-box' }}
                 >
                   <img src={transformImageUrl(photo, 200)} alt="" loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', userSelect: 'none', WebkitTouchCallout: 'none' }} draggable={false} />
@@ -1249,7 +1293,7 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
         )}
 
         {/* ── Content ───────────────────────────────────────── */}
-        <div style={{ padding: isPreviewOn() ? '8px 14px 0' : '16px 14px 0', background: '#FDF8F0' }}>
+        <div style={{ padding: isPreviewOn() ? '8px 8px 0' : '16px 14px 0', background: '#FDF8F0' }}>
 
           {/* ── [FLAG] GET DIRECTIONS bar ───────────────────── */}
           {isPreviewOn() && hasCoords && (
@@ -1371,30 +1415,19 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
               sees nothing at all when the spot has no credit (no empty
               row, no spacing); admin always sees this row so there's a
               way in to add one. */}
-          {(spot.credit_url || isAdmin) && (
+          {spot.credit_url && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 12 }}>
-              {spot.credit_url ? (
-                <>
-                  <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>Spot Credit:</span>
-                  <span
-                    onClick={() => window.open(spot.credit_url, '_blank')}
-                    style={{ fontSize: 11, color: '#d4785a', fontWeight: 700, cursor: 'pointer', textDecoration: 'underline', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
-                  >
-                    {deriveCreditLabel(spot.credit_name, spot.credit_url)}
-                  </span>
-                  {isAdmin && (
-                    <IconBox size={30} onClick={() => setShowCreditSheet(true)}>
-                      <PencilIcon color="#d4785a" />
-                    </IconBox>
-                  )}
-                </>
-              ) : (
-                <span
-                  onClick={() => setShowCreditSheet(true)}
-                  style={{ fontSize: 11, fontWeight: 700, color: '#d4785a', cursor: 'pointer', letterSpacing: 0.5, textTransform: 'uppercase' }}
-                >
-                  Add Spot Credit
-                </span>
+              <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>Spot Credit:</span>
+              <span
+                onClick={() => window.open(spot.credit_url, '_blank')}
+                style={{ fontSize: 11, color: '#d4785a', fontWeight: 700, cursor: 'pointer', textDecoration: 'underline', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+              >
+                {deriveCreditLabel(spot.credit_name, spot.credit_url)}
+              </span>
+              {isAdmin && (
+                <IconBox size={30} onClick={() => setShowCreditSheet(true)}>
+                  <PencilIcon color="#d4785a" />
+                </IconBox>
               )}
             </div>
           )}
@@ -1458,16 +1491,27 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
             </>
           )}
 
-          {/* [FLAG] Trick List button (Post a Clip removed — use ClipsSection's own upload) */}
+          {/* [FLAG] Trick List + Post a Clip side by side */}
           {isPreviewOn() ? (
-            <div style={{ marginBottom: 12 }}>
+            <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
               <button
                 className="btn-salmon"
                 onClick={() => { if (!user) { onGoProfile?.(); return } setShowTrickSheet(true) }}
-                style={{ width: '100%', padding: '11px 12px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+                style={{ flex: 1, padding: '11px 12px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
               >
                 <TrickListIcon color="#fff" size={14} filled />
                 Trick List
+              </button>
+              <button
+                onClick={() => { if (!user) { onGoProfile?.(); return } clipsSectionRef.current?.openUpload() }}
+                style={{ flex: 1, padding: '11px 12px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 6, border: '1.5px solid #d4785a', background: 'transparent', color: '#d4785a', fontSize: 12, fontWeight: 700, letterSpacing: 1, textTransform: 'uppercase', cursor: 'pointer', fontFamily: 'Barlow, sans-serif' }}
+              >
+                <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+                  <path d="M7 1V9" stroke="#d4785a" strokeWidth="1.5" strokeLinecap="round" />
+                  <path d="M4 4L7 1L10 4" stroke="#d4785a" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                  <path d="M2 8V12C2 12.6 2.4 13 3 13H11C11.6 13 12 12.6 12 12V8" stroke="#d4785a" strokeWidth="1.5" strokeLinecap="round" />
+                </svg>
+                Post a Clip
               </button>
             </div>
           ) : (
@@ -1482,14 +1526,16 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
               )}
             </div>
           )}
-          <ClipsSection ref={clipsSectionRef} spotId={spot.id} user={user} onGoProfile={onGoProfile} isAdmin={isAdmin} />
+          <ClipsSection ref={clipsSectionRef} spotId={spot.id} user={user} onGoProfile={onGoProfile} isAdmin={isAdmin} noDivider={isPreviewOn()} />
           {isPreviewOn() ? (
-            <div style={{ background: '#fff', border: '1px solid #EAD8C8', borderRadius: 10, overflow: 'hidden', marginBottom: 14 }}>
-              <ReviewsSection spotId={spot.id} user={user} onStatsChange={handleStatsChange} noDivider />
-              <div ref={commentsSectionRef}>
+            <>
+              <div style={{ background: '#fff', border: '1px solid #EAD8C8', borderRadius: 10, overflow: 'hidden', marginBottom: 14 }}>
+                <ReviewsSection spotId={spot.id} user={user} onStatsChange={handleStatsChange} noDivider />
+              </div>
+              <div ref={commentsSectionRef} style={{ background: '#fff', border: '1px solid #EAD8C8', borderRadius: 10, overflow: 'hidden', marginBottom: 14 }}>
                 <CommentsSection spotId={spot.id} user={user} onGoProfile={onGoProfile} scrollToCommentId={scrollToCommentId} onCountChange={setCommentCount} noDivider />
               </div>
-            </div>
+            </>
           ) : (
             <>
               <ReviewsSection spotId={spot.id} user={user} onStatsChange={handleStatsChange} />

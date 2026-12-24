@@ -8,7 +8,7 @@ import SpotDetail from './SpotDetail'
 import OpenInAppSheet from '../components/OpenInAppSheet'
 import { LAYERS } from '../lib/layers'
 import { isPreviewOn } from '../lib/featureFlags'
-import { BookmarkIcon, SettingsIcon, ShareIcon } from '../components/Icons'
+import { SettingsIcon, ShareIcon } from '../components/Icons'
 
 // Renders a spot's detail page ON TOP OF App (position:fixed, full screen,
 // above the tab content but below App's own TabBar) instead of replacing
@@ -157,12 +157,6 @@ export default function SpotOverlay({ slug, user, saved, hiddenIds, unhideSpot, 
               style={{ width: 32, height: 32, borderRadius: 6, border: '1.5px solid #d4785a', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
             >
               <SettingsIcon color="#d4785a" size={16} />
-            </div>
-            <div
-              onClick={() => onSavePress?.(spot)}
-              style={{ width: 32, height: 32, borderRadius: 6, border: '1.5px solid #d4785a', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
-            >
-              <BookmarkIcon color="#d4785a" size={18} filled={saved.has(spot.id)} />
             </div>
             <div
               onClick={() => spotDetailRef.current?.triggerShare()}

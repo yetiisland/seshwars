@@ -422,7 +422,7 @@ export function HomeIcon({ color = '#ffffff', size = 22, filled = false }) {
         <path
           d="M3.5 10.2 12 3.5l8.5 6.7V19a1.5 1.5 0 0 1-1.5 1.5h-4.2v-5.6a1 1 0 0 0-1-1h-3.6a1 1 0 0 0-1 1v5.6H5A1.5 1.5 0 0 1 3.5 19z"
           stroke={color}
-          strokeWidth="2.6"
+          strokeWidth="2.67"
           strokeLinecap="round"
           strokeLinejoin="round"
           fill="none"
