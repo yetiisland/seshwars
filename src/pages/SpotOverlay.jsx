@@ -125,7 +125,7 @@ export default function SpotOverlay({ slug, user, saved, hiddenIds, unhideSpot, 
     <div className="desktop-page-root" style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', background: '#FDF8F0', overflow: 'hidden' }}>
       {/* Cream navbar with back button + spot title */}
       <div style={{
-        display: 'flex', alignItems: 'center',
+        display: 'flex', alignItems: 'center', position: 'relative',
         padding: '10px 14px 10px',
         paddingTop: 'calc(env(safe-area-inset-top, 0px) + 10px)',
         background: '#FDF8F0',
@@ -135,23 +135,32 @@ export default function SpotOverlay({ slug, user, saved, hiddenIds, unhideSpot, 
       }}>
         <div
           onClick={onBack}
-          style={{ width: 32, height: 32, borderRadius: 6, background: '#d4785a', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flexShrink: 0 }}
+          style={{ width: 32, height: 32, borderRadius: 6, background: '#d4785a', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flexShrink: 0, position: 'relative', zIndex: 1 }}
         >
           <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
             <path d="M8 2L4 6L8 10" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         </div>
+        {/* Title: absolutely centered in the viewport width */}
         <div style={{
-          flex: 1, fontWeight: 700, color: 'var(--text-primary)',
-          overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-          ...(isPreviewOn()
-            ? { fontSize: 16, letterSpacing: 0, textTransform: 'none', marginLeft: 8, textAlign: 'left' }
-            : { fontSize: 12, letterSpacing: '1px', textTransform: 'uppercase', textAlign: 'center', padding: '0 8px' }),
+          position: 'absolute', left: 0, right: 0,
+          textAlign: 'center', pointerEvents: 'none',
+          padding: isPreviewOn() ? '0 90px' : '0 56px',
+          overflow: 'hidden',
         }}>
-          {spot.title}
+          <span style={{
+            display: 'block',
+            fontWeight: 700, color: 'var(--text-primary)',
+            overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+            ...(isPreviewOn()
+              ? { fontSize: 16, letterSpacing: 0, textTransform: 'none' }
+              : { fontSize: 12, letterSpacing: '1px', textTransform: 'uppercase' }),
+          }}>
+            {spot.title}
+          </span>
         </div>
         {isPreviewOn() ? (
-          <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+          <div style={{ display: 'flex', gap: 6, flexShrink: 0, marginLeft: 'auto', position: 'relative', zIndex: 1 }}>
             <div
               onClick={() => setShowSettingsSheet(true)}
               style={{ width: 32, height: 32, borderRadius: 6, border: '1.5px solid #d4785a', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
@@ -169,7 +178,7 @@ export default function SpotOverlay({ slug, user, saved, hiddenIds, unhideSpot, 
           (isOwner || isAdmin) ? (
             <div
               onClick={() => spotDetailRef.current?.handleEditClick()}
-              style={{ width: 32, height: 32, borderRadius: 6, border: '1.5px solid #d4785a', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flexShrink: 0 }}
+              style={{ width: 32, height: 32, borderRadius: 6, border: '1.5px solid #d4785a', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flexShrink: 0, position: 'relative', zIndex: 1 }}
             >
               <svg width="11" height="11" viewBox="0 0 14 14" fill="none">
                 <path d="M9.5 2L12 4.5L5 11.5H2.5V9L9.5 2Z" stroke="#d4785a" strokeWidth="1.3" strokeLinejoin="round" />

@@ -273,11 +273,19 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
   )
   const showAddTile = isPreviewOn() && communityPhotosAvailable && !!user && spot.visibility === 'public'
   const showSatSlide = isPreviewOn() && hasCoords
-  // When there are no owner/community photos, the upload tile is the cover (index 0); sat slide follows
-  const uploadTileFirst = showAddTile && photos.length === 0
-  const satSlideIndex = uploadTileFirst ? 1 : photos.length
-  const uploadTileIndex = showAddTile ? (uploadTileFirst ? 0 : photos.length + (showSatSlide ? 1 : 0)) : -1
-  const totalSlides = photos.length + (showSatSlide ? 1 : 0) + (showAddTile ? 1 : 0)
+
+  // Single source of truth for every slide in the cover/thumbnail/lightbox.
+  const allSlides = useMemo(() => {
+    const slides = photos.map((url) => ({ type: 'photo', url }))
+    if (showSatSlide) slides.push({ type: 'satellite' })
+    if (showAddTile) slides.push({ type: 'upload' })
+    return slides
+  }, [photos, showSatSlide, showAddTile])
+
+  const totalSlides = allSlides.length
+  const satSlideIndex = allSlides.findIndex(s => s.type === 'satellite')
+  const uploadTileIndex = allSlides.findIndex(s => s.type === 'upload')
+  const uploadTileFirst = uploadTileIndex === 0
 
   // Keep localCoverCrop in sync with spot.cover_crop from the server.
   // A hero-crop save writes through to the cache, so this effect also
@@ -294,7 +302,7 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
     const onKeyDown = (e) => {
       if (e.key === 'Escape') { setLightboxOpen(false); resetLbZoom() }
       else if (e.key === 'ArrowLeft' && lightboxIndex > 0) { setLbTransitioning(true); setLightboxIndex(i => i - 1); resetLbZoom() }
-      else if (e.key === 'ArrowRight' && lightboxIndex < photos.length - 1) { setLbTransitioning(true); setLightboxIndex(i => i + 1); resetLbZoom() }
+      else if (e.key === 'ArrowRight' && lightboxIndex < allSlides.length - 1) { setLbTransitioning(true); setLightboxIndex(i => i + 1); resetLbZoom() }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
@@ -450,19 +458,19 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
     if (dragX < -THRESH && photoIndex < totalSlides - 1) newIdx++
     else if (dragX > THRESH && photoIndex > 0) newIdx--
     const wasTap = !dragging.current && Math.abs(dragX) < 8
-    const isOnAddTile = showAddTile && photoIndex === uploadTileIndex
-    if (wasTap && isOnAddTile) {
-      if (user) setShowAddCommunityPhoto(true)
-      setDragX(0)
-      touchStartX.current = null
-      dragging.current = false
-      return
-    }
-    if (wasTap && photos.length > 0) {
+    const currentSlide = allSlides[photoIndex]
+    if (wasTap && currentSlide) {
+      if (currentSlide.type === 'upload') {
+        if (user) setShowAddCommunityPhoto(true)
+        setDragX(0)
+        touchStartX.current = null
+        dragging.current = false
+        return
+      }
       const now = Date.now()
       const isDoubleTap = now - lastTapTimeRef.current < 300
       lastTapTimeRef.current = now
-      if (isPreviewOn() && isDoubleTap && likesAvailable) {
+      if (isPreviewOn() && isDoubleTap && likesAvailable && currentSlide.type === 'photo') {
         setShowLikeAnimation(true)
         setTimeout(() => setShowLikeAnimation(false), 800)
         if (!likedByMe) handleLike()
@@ -559,7 +567,7 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
       if (Math.abs(dx) > Math.abs(dy) + 4) lbDragging.current = true
       else if (Math.abs(dy) > Math.abs(dx) + 4) { lbTouchStartX.current = null; return }
     }
-    if (lbDragging.current && photos.length > 1) setLbDragX(dx)
+    if (lbDragging.current && allSlides.length > 1) setLbDragX(dx)
   }
 
   const onLbTouchEnd = (e) => {
@@ -577,7 +585,7 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
     const dy = lbTouchStartY.current - e.changedTouches[0].clientY
     if (lbDragging.current) {
       let newIdx = lightboxIndex
-      if (lbDragX < -55 && lightboxIndex < photos.length - 1) newIdx++
+      if (lbDragX < -55 && lightboxIndex < allSlides.length - 1) newIdx++
       else if (lbDragX > 55 && lightboxIndex > 0) newIdx--
       setLbTransitioning(true)
       setLightboxIndex(newIdx)
@@ -1027,93 +1035,65 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
             // desktop/mouse users could never open it. This click handler is
             // the desktop path; onPhotoTouchEnd still handles the mobile tap
             // (and swipe) gesture unchanged.
-            const isOnAddTile = showAddTile && photoIndex === uploadTileIndex
-            if (isOnAddTile) { if (user) setShowAddCommunityPhoto(true); return }
-            if (photos.length > 0) {
+            const currentSlide = allSlides[photoIndex]
+            if (currentSlide?.type === 'upload') { if (user) setShowAddCommunityPhoto(true); return }
+            if (currentSlide) {
               setLightboxIndex(photoIndex)
               resetLbZoom()
               setLightboxOpen(true)
             }
           }}
         >
-          {photos.length > 0 || showAddTile ? (
+          {allSlides.length > 0 ? (
             <>
-              {photos.map((photo, i) => (
-                <div key={i} style={{
-                  position: 'absolute', inset: 0,
-                  transform: `translateX(calc(${(i - photoIndex) * 100}% + ${dragX}px))`,
-                  transition: transitioning ? 'transform 0.28s cubic-bezier(0.25,0.1,0.25,1)' : 'none',
-                  willChange: 'transform',
-                }}>
-                  <img src={transformImageUrl(photo, 1000)} alt={spot.title} width="800" height="600" loading="eager" fetchPriority="high" decoding="async" style={{ width: '100%', height: '100%', userSelect: 'none', WebkitTouchCallout: 'none', pointerEvents: 'none', display: 'block', ...(i === 0 ? coverCropStyle(localCoverCrop) : { objectFit: 'cover' }) }} draggable={false} onContextMenu={e => e.preventDefault()} />
-                </div>
-              ))}
-              {showAddTile && (
-                <div
-                  onClick={e => { e.stopPropagation(); if (user) setShowAddCommunityPhoto(true) }}
-                  onTouchStart={e => e.stopPropagation()}
-                  style={{
-                    position: 'absolute', inset: 0,
-                    transform: `translateX(calc(${(uploadTileIndex - photoIndex) * 100}% + ${dragX}px))`,
-                    transition: transitioning ? 'transform 0.28s cubic-bezier(0.25,0.1,0.25,1)' : 'none',
-                    willChange: 'transform',
-                    background: '#2a2a2a', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, cursor: 'pointer',
-                  }}
-                >
-                  <div style={{ fontSize: 14, fontWeight: 700, color: '#FDF8F0', textAlign: 'center', padding: '0 24px', lineHeight: 1.4 }}>Got Photos Of This Spot?</div>
-                  <div style={{ background: 'transparent', border: '1.5px solid #FDF8F0', borderRadius: 6, padding: '7px 18px', fontSize: 11, fontWeight: 700, color: '#FDF8F0', letterSpacing: 0.5, textTransform: 'uppercase' }}>
-                    Upload Photos
-                  </div>
-                </div>
-              )}
-              {showSatSlide && (
-                <div style={{
-                  position: 'absolute', inset: 0,
-                  transform: `translateX(calc(${(satSlideIndex - photoIndex) * 100}% + ${dragX}px))`,
-                  transition: transitioning ? 'transform 0.28s cubic-bezier(0.25,0.1,0.25,1)' : 'none',
-                  willChange: 'transform',
-                  background: '#ECEDF2',
-                }}>
-                  {locationStaticImgUrl && !locationImgError && (
-                    <img
-                      src={locationStaticImgUrl}
-                      alt=""
-                      draggable={false}
-                      onContextMenu={e => e.preventDefault()}
-                      onLoad={() => setLocationImgLoaded(true)}
-                      onError={() => setLocationImgError(true)}
-                      style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block', objectFit: 'cover', opacity: locationImgLoaded ? 1 : 0, transition: 'opacity 0.15s', userSelect: 'none', WebkitTouchCallout: 'none', pointerEvents: 'none' }}
-                    />
-                  )}
-                  {locationStaticImgUrl && !locationImgError && locationImgLoaded && (
-                    <div style={{ position: 'absolute', bottom: 10, right: 12, zIndex: LAYERS.PAGE_CONTENT + 10 }}>
-                      <MapAttributionButton bottom={0} right={0} />
+              {allSlides.map((slide, i) => {
+                const translateX = `translateX(calc(${(i - photoIndex) * 100}% + ${dragX}px))`
+                const transition = transitioning ? 'transform 0.28s cubic-bezier(0.25,0.1,0.25,1)' : 'none'
+                if (slide.type === 'photo') {
+                  return (
+                    <div key={i} style={{ position: 'absolute', inset: 0, transform: translateX, transition, willChange: 'transform' }}>
+                      <img src={transformImageUrl(slide.url, 1000)} alt={spot.title} width="800" height="600" loading="eager" fetchPriority="high" decoding="async" style={{ width: '100%', height: '100%', userSelect: 'none', WebkitTouchCallout: 'none', pointerEvents: 'none', display: 'block', ...(i === 0 ? coverCropStyle(localCoverCrop) : { objectFit: 'cover' }) }} draggable={false} onContextMenu={e => e.preventDefault()} />
                     </div>
-                  )}
-                  <div style={{ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -100%)', pointerEvents: 'none' }}>
-                    <SpotPin {...getSpotPinColors(spot)} />
-                  </div>
-                </div>
-              )}
+                  )
+                }
+                if (slide.type === 'satellite') {
+                  return (
+                    <div key="satellite" style={{ position: 'absolute', inset: 0, transform: translateX, transition, willChange: 'transform', background: '#ECEDF2' }}>
+                      {locationStaticImgUrl && !locationImgError && (
+                        <img src={locationStaticImgUrl} alt="" draggable={false} onContextMenu={e => e.preventDefault()} onLoad={() => setLocationImgLoaded(true)} onError={() => setLocationImgError(true)} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block', objectFit: 'cover', opacity: locationImgLoaded ? 1 : 0, transition: 'opacity 0.15s', userSelect: 'none', WebkitTouchCallout: 'none', pointerEvents: 'none' }} />
+                      )}
+                      {locationStaticImgUrl && !locationImgError && locationImgLoaded && (
+                        <div style={{ position: 'absolute', bottom: 10, right: 12, zIndex: LAYERS.PAGE_CONTENT + 10 }}>
+                          <MapAttributionButton bottom={0} right={0} />
+                        </div>
+                      )}
+                      <div style={{ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -100%)', pointerEvents: 'none' }}>
+                        <SpotPin {...getSpotPinColors(spot)} />
+                      </div>
+                    </div>
+                  )
+                }
+                if (slide.type === 'upload') {
+                  return (
+                    <div
+                      key="upload"
+                      onClick={e => { e.stopPropagation(); if (user) setShowAddCommunityPhoto(true) }}
+                      onTouchStart={e => e.stopPropagation()}
+                      style={{ position: 'absolute', inset: 0, transform: translateX, transition, willChange: 'transform', background: '#2a2a2a', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, cursor: 'pointer' }}
+                    >
+                      <div style={{ fontSize: 14, fontWeight: 700, color: '#FDF8F0', textAlign: 'center', padding: '0 24px', lineHeight: 1.4 }}>Got Photos Of This Spot?</div>
+                      <div style={{ background: 'transparent', border: '1.5px solid #FDF8F0', borderRadius: 6, padding: '7px 18px', fontSize: 11, fontWeight: 700, color: '#FDF8F0', letterSpacing: 0.5, textTransform: 'uppercase' }}>
+                        Upload Photos
+                      </div>
+                    </div>
+                  )
+                }
+                return null
+              })}
             </>
           ) : (
             <>
               <SpotCoverImage spot={spot} placeholderBg={spot.type === 'Skate Shop' ? '#2e3344' : '#F0E8DE'} chipBottom={10} chipRight={12} />
-              {isPreviewOn() && communityPhotosAvailable && user && spot.visibility === 'public' && (
-                <div
-                  style={{ position: 'absolute', bottom: 44, left: '50%', transform: 'translateX(-50%)', zIndex: LAYERS.PAGE_CONTENT + 8, background: 'rgba(253,248,240,0.95)', border: '1px solid #d4785a', borderRadius: 10, padding: '8px 16px', display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', whiteSpace: 'nowrap' }}
-                  onClick={e => { e.stopPropagation(); setShowAddCommunityPhoto(true) }}
-                  onTouchStart={e => e.stopPropagation()}
-                >
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
-                    <circle cx="12" cy="12" r="3.5" stroke="#d4785a" strokeWidth="1.5" />
-                    <path d="M9 3H7L5 6H3C2 6 1 7 1 8V18C1 19 2 20 3 20H21C22 20 23 19 23 18V8C23 7 22 6 21 6H19L17 3H9Z" stroke="#d4785a" strokeWidth="1.5" strokeLinejoin="round" />
-                    <line x1="12" y1="10" x2="12" y2="14" stroke="#d4785a" strokeWidth="1.4" strokeLinecap="round" />
-                    <line x1="10" y1="12" x2="14" y2="12" stroke="#d4785a" strokeWidth="1.4" strokeLinecap="round" />
-                  </svg>
-                  <span style={{ fontSize: 12, fontWeight: 700, color: '#d4785a' }}>Be the first to add a photo</span>
-                </div>
-              )}
             </>
           )}
 
@@ -1138,17 +1118,8 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
             )}
           </div>
 
-          {/* Top-right: save (flag ON) + hide/unhide + share + settings gear (owner/admin only) */}
+          {/* Top-right: hide/unhide + save (flag ON) + share + settings gear (owner/admin only) */}
           <div style={{ position: 'absolute', top: 10, right: 12, zIndex: LAYERS.PAGE_CONTENT + 10, display: 'flex', gap: 6 }}>
-            {isPreviewOn() && (
-              <div
-                onClick={e => { e.stopPropagation(); onSavePress?.(spot) }}
-                onTouchStart={e => e.stopPropagation()}
-                style={{ width: 34, height: 34, borderRadius: 6, background: 'rgba(245,230,224,0.92)', border: '1px solid #e8c0b0', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
-              >
-                <BookmarkIcon color="#d4785a" size={16} filled={saved} />
-              </div>
-            )}
             {isHidden && user ? (
               <div
                 onClick={e => { e.stopPropagation(); setShowUnhideModal(true) }}
@@ -1171,6 +1142,15 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
                   <circle cx="12" cy="12" r="3" stroke="#d4785a" strokeWidth="1.8" />
                   <line x1="3" y1="3" x2="21" y2="21" stroke="#d4785a" strokeWidth="2" strokeLinecap="round" />
                 </svg>
+              </div>
+            )}
+            {isPreviewOn() && (
+              <div
+                onClick={e => { e.stopPropagation(); onSavePress?.(spot) }}
+                onTouchStart={e => e.stopPropagation()}
+                style={{ width: 34, height: 34, borderRadius: 6, background: '#f5e6e0', border: '1px solid #e8c0b0', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
+              >
+                <BookmarkIcon color="#d4785a" size={16} filled={saved} />
               </div>
             )}
             {!isPreviewOn() && (
@@ -1252,48 +1232,52 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
         </div>
 
         {/* ── [FLAG] Thumbnail strip ────────────────────────── */}
-        {isPreviewOn() && totalSlides > 1 && (
+        {isPreviewOn() && allSlides.length > 1 && (
           <div style={{ background: '#FDF8F0', paddingTop: 8, paddingBottom: 4, overflowX: 'auto', scrollbarWidth: 'none' }}>
             <div style={{ display: 'flex', gap: 4, justifyContent: 'center', padding: '0 14px', width: 'fit-content', minWidth: '100%', boxSizing: 'border-box' }}>
-              {photos.map((photo, i) => (
-                <div
-                  key={i}
-                  onClick={() => { setPhotoIndex(i); setTransitioning(true) }}
-                  style={{ flexShrink: 0, height: 52, aspectRatio: '4 / 3', borderRadius: 6, overflow: 'hidden', cursor: 'pointer', border: i === photoIndex ? '2px solid #d4785a' : '2px solid transparent', boxSizing: 'border-box' }}
-                >
-                  <img src={transformImageUrl(photo, 200)} alt="" loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', userSelect: 'none', WebkitTouchCallout: 'none' }} draggable={false} />
-                </div>
-              ))}
-              {showSatSlide && (
-                <div
-                  onClick={() => { setPhotoIndex(satSlideIndex); setTransitioning(true) }}
-                  style={{ flexShrink: 0, height: 52, aspectRatio: '4 / 3', borderRadius: 6, overflow: 'hidden', cursor: 'pointer', border: photoIndex === satSlideIndex ? '2px solid #d4785a' : '2px solid transparent', boxSizing: 'border-box', background: '#ECEDF2', position: 'relative' }}
-                >
-                  {locationStaticImgUrl && !locationImgError && (
-                    <img src={locationStaticImgUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
-                  )}
-                  <div style={{ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -100%) scale(0.55)', pointerEvents: 'none' }}>
-                    <SpotPin {...getSpotPinColors(spot)} />
-                  </div>
-                </div>
-              )}
-              {showAddTile && (
-                <div
-                  onClick={() => { setPhotoIndex(uploadTileIndex); setShowAddCommunityPhoto(true) }}
-                  style={{ flexShrink: 0, height: 52, aspectRatio: '4 / 3', borderRadius: 6, background: '#3D4454', border: photoIndex === uploadTileIndex ? '2px solid #d4785a' : '2px solid transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', boxSizing: 'border-box' }}
-                >
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
-                    <circle cx="12" cy="12" r="3" stroke="#FDF8F0" strokeWidth="1.4" />
-                    <path d="M9 3H7L5 6H3C2 6 1 7 1 8V18C1 19 2 20 3 20H21C22 20 23 19 23 18V8C23 7 22 6 21 6H19L17 3H9Z" stroke="#FDF8F0" strokeWidth="1.4" strokeLinejoin="round" />
-                  </svg>
-                </div>
-              )}
+              {allSlides.map((slide, i) => {
+                const active = i === photoIndex
+                const border = active ? '2px solid #d4785a' : '2px solid transparent'
+                if (slide.type === 'photo') {
+                  return (
+                    <div key={i} onClick={() => { setPhotoIndex(i); setTransitioning(true) }}
+                      style={{ flexShrink: 0, height: 52, aspectRatio: '4 / 3', borderRadius: 6, overflow: 'hidden', cursor: 'pointer', border, boxSizing: 'border-box' }}>
+                      <img src={transformImageUrl(slide.url, 200)} alt="" loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', userSelect: 'none', WebkitTouchCallout: 'none' }} draggable={false} />
+                    </div>
+                  )
+                }
+                if (slide.type === 'satellite') {
+                  return (
+                    <div key="sat-thumb" onClick={() => { setPhotoIndex(i); setTransitioning(true) }}
+                      style={{ flexShrink: 0, height: 52, aspectRatio: '4 / 3', borderRadius: 6, overflow: 'hidden', cursor: 'pointer', border, boxSizing: 'border-box', background: '#ECEDF2', position: 'relative' }}>
+                      {locationStaticImgUrl && !locationImgError && (
+                        <img src={locationStaticImgUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                      )}
+                      <div style={{ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -100%) scale(0.55)', pointerEvents: 'none' }}>
+                        <SpotPin {...getSpotPinColors(spot)} />
+                      </div>
+                    </div>
+                  )
+                }
+                if (slide.type === 'upload') {
+                  return (
+                    <div key="upload-thumb" onClick={() => { setPhotoIndex(i); setShowAddCommunityPhoto(true) }}
+                      style={{ flexShrink: 0, height: 52, aspectRatio: '4 / 3', borderRadius: 6, background: '#3D4454', border, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', boxSizing: 'border-box' }}>
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                        <circle cx="12" cy="12" r="3" stroke="#FDF8F0" strokeWidth="1.4" />
+                        <path d="M9 3H7L5 6H3C2 6 1 7 1 8V18C1 19 2 20 3 20H21C22 20 23 19 23 18V8C23 7 22 6 21 6H19L17 3H9Z" stroke="#FDF8F0" strokeWidth="1.4" strokeLinejoin="round" />
+                      </svg>
+                    </div>
+                  )
+                }
+                return null
+              })}
             </div>
           </div>
         )}
 
         {/* ── Content ───────────────────────────────────────── */}
-        <div style={{ padding: isPreviewOn() ? '8px 8px 0' : '16px 14px 0', background: '#FDF8F0' }}>
+        <div style={{ padding: isPreviewOn() ? '4px 8px 0' : '16px 14px 0', background: '#FDF8F0' }}>
 
           {/* ── [FLAG] GET DIRECTIONS bar ───────────────────── */}
           {isPreviewOn() && hasCoords && (
@@ -1347,7 +1331,7 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
                       <svg width="18" height="18" viewBox="0 0 24 24" fill={likedByMe ? '#d4785a' : 'none'}>
                         <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" stroke="#d4785a" strokeWidth="1.6" />
                       </svg>
-                      {likeCount > 0 && <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-primary)' }}>{likeCount}</span>}
+                      <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-primary)' }}>{likeCount}</span>
                     </div>
                   )}
                   <div
@@ -1357,7 +1341,7 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
                       <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" stroke="#3D4454" strokeWidth="1.6" strokeLinejoin="round" />
                     </svg>
-                    {commentCount > 0 && <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-primary)' }}>{commentCount}</span>}
+                    <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-primary)' }}>{commentCount}</span>
                   </div>
                   {avgRating != null && reviewCount > 0 && (
                     <div style={{ background: '#FFFFFF', border: '1px solid #EAD8C8', borderRadius: 6, padding: '5px 8px' }}>
@@ -1526,13 +1510,13 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
               )}
             </div>
           )}
-          <ClipsSection ref={clipsSectionRef} spotId={spot.id} user={user} onGoProfile={onGoProfile} isAdmin={isAdmin} noDivider={isPreviewOn()} />
+          <ClipsSection ref={clipsSectionRef} spotId={spot.id} user={user} onGoProfile={onGoProfile} isAdmin={isAdmin} noDivider={isPreviewOn()} noUploadButton={isPreviewOn()} />
           {isPreviewOn() ? (
             <>
-              <div style={{ background: '#fff', border: '1px solid #EAD8C8', borderRadius: 10, overflow: 'hidden', marginBottom: 14 }}>
+              <div style={{ background: '#fff', border: '1px solid #EAD8C8', borderRadius: 10, padding: '12px 14px', marginBottom: 14 }}>
                 <ReviewsSection spotId={spot.id} user={user} onStatsChange={handleStatsChange} noDivider />
               </div>
-              <div ref={commentsSectionRef} style={{ background: '#fff', border: '1px solid #EAD8C8', borderRadius: 10, overflow: 'hidden', marginBottom: 14 }}>
+              <div ref={commentsSectionRef} style={{ background: '#fff', border: '1px solid #EAD8C8', borderRadius: 10, padding: '12px 14px', marginBottom: 14 }}>
                 <CommentsSection spotId={spot.id} user={user} onGoProfile={onGoProfile} scrollToCommentId={scrollToCommentId} onCountChange={setCommentCount} noDivider />
               </div>
             </>
@@ -1912,7 +1896,7 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
       )}
 
       {/* ── Lightbox with pinch zoom ──────────────────────── */}
-      {lightboxOpen && photos.length > 0 && createPortal(
+      {lightboxOpen && allSlides.length > 0 && createPortal(
         <div
           style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.96)', zIndex: LAYERS.SHEET, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', touchAction: 'none' }}
           onTouchStart={onLbTouchStart}
@@ -1923,48 +1907,67 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
           <div onClick={e => { e.stopPropagation(); setLightboxOpen(false); resetLbZoom() }} style={{ position: 'absolute', top: 'calc(env(safe-area-inset-top, 0px) + 16px)', right: 16, width: 44, height: 44, borderRadius: '50%', background: 'rgba(255,255,255,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', zIndex: LAYERS.PAGE_CONTENT + 10 }}>
             <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><line x1="2" y1="2" x2="12" y2="12" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" /><line x1="12" y1="2" x2="2" y2="12" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" /></svg>
           </div>
-          {photos.length > 1 && (
+          {allSlides.length > 1 && (
             <div style={{ position: 'absolute', top: 'calc(env(safe-area-inset-top, 0px) + 18px)', left: 0, right: 0, textAlign: 'center', fontSize: 11, color: 'rgba(255,255,255,0.55)', fontWeight: 700, letterSpacing: 1 }}>
-              {lightboxIndex + 1} / {photos.length}
+              {lightboxIndex + 1} / {allSlides.length}
             </div>
           )}
 
-          {/* Photo strip — swipe handled when scale == 1 */}
           <div style={{ position: 'relative', width: '100%', height: '80%', overflow: 'hidden' }}>
-            {photos.map((photo, i) => (
-              <div key={i} style={{
-                position: 'absolute', inset: 0,
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                transform: `translateX(calc(${(i - lightboxIndex) * 100}% + ${lbScale <= 1 ? lbDragX : 0}px))`,
-                transition: lbTransitioning ? 'transform 0.28s cubic-bezier(0.25,0.1,0.25,1)' : 'none',
-                willChange: 'transform',
-              }}>
-                <img
-                  src={photo}
-                  alt={spot.title}
-                  width="1200"
-                  height="900"
-                  loading="lazy"
-                  decoding="async"
-                  style={{
-                    maxWidth: '100%', maxHeight: '100%', objectFit: 'contain',
-                    userSelect: 'none', WebkitTouchCallout: 'none', pointerEvents: 'none', display: 'block',
-                    transform: i === lightboxIndex
-                      ? `scale(${lbScale}) translate(${lbPanX / lbScale}px, ${lbPanY / lbScale}px)`
-                      : undefined,
-                    transformOrigin: 'center center',
-                    willChange: 'transform',
-                  }}
-                  draggable={false}
-                  onContextMenu={e => e.preventDefault()}
-                />
-              </div>
-            ))}
+            {allSlides.map((slide, i) => {
+              const translateX = `translateX(calc(${(i - lightboxIndex) * 100}% + ${lbScale <= 1 ? lbDragX : 0}px))`
+              const trans = lbTransitioning ? 'transform 0.28s cubic-bezier(0.25,0.1,0.25,1)' : 'none'
+              if (slide.type === 'photo') {
+                return (
+                  <div key={i} style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', transform: translateX, transition: trans, willChange: 'transform' }}>
+                    <img
+                      src={slide.url}
+                      alt={spot.title}
+                      width="1200" height="900"
+                      loading="lazy" decoding="async"
+                      style={{
+                        maxWidth: '100%', maxHeight: '100%', objectFit: 'contain',
+                        userSelect: 'none', WebkitTouchCallout: 'none', pointerEvents: 'none', display: 'block',
+                        transform: i === lightboxIndex ? `scale(${lbScale}) translate(${lbPanX / lbScale}px, ${lbPanY / lbScale}px)` : undefined,
+                        transformOrigin: 'center center', willChange: 'transform',
+                      }}
+                      draggable={false} onContextMenu={e => e.preventDefault()}
+                    />
+                  </div>
+                )
+              }
+              if (slide.type === 'satellite') {
+                return (
+                  <div key="lb-satellite" style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', transform: translateX, transition: trans, willChange: 'transform', background: '#ECEDF2' }}>
+                    {locationStaticImgUrl && !locationImgError && (
+                      <img src={locationStaticImgUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', pointerEvents: 'none', userSelect: 'none' }} />
+                    )}
+                    <div style={{ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -100%)', pointerEvents: 'none' }}>
+                      <SpotPin {...getSpotPinColors(spot)} />
+                    </div>
+                  </div>
+                )
+              }
+              if (slide.type === 'upload') {
+                return (
+                  <div key="lb-upload"
+                    onClick={e => { e.stopPropagation(); setLightboxOpen(false); setShowAddCommunityPhoto(true) }}
+                    style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, transform: translateX, transition: trans, willChange: 'transform', background: '#2a2a2a', cursor: 'pointer' }}
+                  >
+                    <div style={{ fontSize: 16, fontWeight: 700, color: '#FDF8F0', textAlign: 'center', padding: '0 32px', lineHeight: 1.4 }}>Got Photos Of This Spot?</div>
+                    <div style={{ background: 'transparent', border: '1.5px solid #FDF8F0', borderRadius: 6, padding: '8px 20px', fontSize: 12, fontWeight: 700, color: '#FDF8F0', letterSpacing: 0.5, textTransform: 'uppercase' }}>
+                      Upload Photos
+                    </div>
+                  </div>
+                )
+              }
+              return null
+            })}
           </div>
 
-          {photos.length > 1 && lbScale <= 1 && (
+          {allSlides.length > 1 && lbScale <= 1 && (
             <div style={{ position: 'absolute', bottom: 48, display: 'flex', gap: 6 }}>
-              {photos.map((_, i) => (
+              {allSlides.map((_, i) => (
                 <div key={i} onClick={e => { e.stopPropagation(); setLbTransitioning(true); setLightboxIndex(i); resetLbZoom() }}
                   style={{ width: i === lightboxIndex ? 8 : 6, height: i === lightboxIndex ? 8 : 6, borderRadius: '50%', background: i === lightboxIndex ? '#d4785a' : 'rgba(255,255,255,0.4)', cursor: 'pointer', transition: 'all 0.15s' }} />
               ))}
@@ -1972,7 +1975,7 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
           )}
 
           <div style={{ position: 'absolute', bottom: 22, fontSize: 10, color: 'rgba(255,255,255,0.28)', fontWeight: 700, letterSpacing: 1, textTransform: 'uppercase' }}>
-            {lbScale > 1 ? 'Double-tap to reset · Pinch to zoom' : 'Swipe to view photos'}
+            {lbScale > 1 ? 'Double-tap to reset · Pinch to zoom' : 'Swipe to view'}
           </div>
         </div>,
         document.body

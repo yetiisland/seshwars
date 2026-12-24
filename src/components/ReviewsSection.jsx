@@ -169,7 +169,7 @@ export default function ReviewsSection({ spotId, user, sectionRef, onStatsChange
               placeholder="Add a written review (optional)…"
               rows={2}
               style={{
-                width: '100%', resize: 'none', border: '1px solid #EAD8C8', borderRadius: 6,
+                width: '100%', resize: 'none', border: '1px solid #C8CAD4', borderRadius: 6,
                 padding: '8px 10px', fontSize: 16, fontFamily: 'Barlow, sans-serif',
                 color: 'var(--text-primary)', background: '#FFFFFF', outline: 'none',
                 lineHeight: 1.5, boxSizing: 'border-box', marginBottom: 10,

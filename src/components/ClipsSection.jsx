@@ -66,7 +66,7 @@ function getThumbnail(clip) {
   return null
 }
 
-const ClipsSection = forwardRef(function ClipsSection({ spotId, user, onGoProfile, isAdmin = false, noDivider = false }, ref) {
+const ClipsSection = forwardRef(function ClipsSection({ spotId, user, onGoProfile, isAdmin = false, noDivider = false, noUploadButton = false }, ref) {
   const [clips, setClips] = useState([])
   const [showModal, setShowModal] = useState(false)
   const [modalClosing, setModalClosing] = useState(false)
@@ -412,18 +412,22 @@ const ClipsSection = forwardRef(function ClipsSection({ spotId, user, onGoProfil
         </div>
       )}
 
-      {/* Upload button */}
-      <div
-        onClick={() => { if (!user) { onGoProfile ? onGoProfile() : setSignInPrompt(true); return } setSignInPrompt(false); setShowModal(true) }}
-        style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, border: '1.5px solid #d4785a', borderRadius: 6, padding: 11, cursor: 'pointer', marginBottom: signInPrompt ? 6 : 20 }}
-      >
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-          <path d="M8 2V11M8 2L4.5 5.5M8 2L11.5 5.5" stroke="#d4785a" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-          <path d="M2 14H14" stroke="#d4785a" strokeWidth="1.8" strokeLinecap="round" />
-        </svg>
-        <span style={{ fontSize: 11, fontWeight: 700, color: '#d4785a', letterSpacing: 1, textTransform: 'uppercase', fontFamily: 'Barlow, sans-serif' }}>Post a Clip</span>
-      </div>
-      {signInPrompt && <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700, textAlign: 'center', marginBottom: 20 }}>Sign in to upload clips.</div>}
+      {!noUploadButton && (
+        <>
+          {/* Upload button */}
+          <div
+            onClick={() => { if (!user) { onGoProfile ? onGoProfile() : setSignInPrompt(true); return } setSignInPrompt(false); setShowModal(true) }}
+            style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, border: '1.5px solid #d4785a', borderRadius: 6, padding: 11, cursor: 'pointer', marginBottom: signInPrompt ? 6 : 20 }}
+          >
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+              <path d="M8 2V11M8 2L4.5 5.5M8 2L11.5 5.5" stroke="#d4785a" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+              <path d="M2 14H14" stroke="#d4785a" strokeWidth="1.8" strokeLinecap="round" />
+            </svg>
+            <span style={{ fontSize: 11, fontWeight: 700, color: '#d4785a', letterSpacing: 1, textTransform: 'uppercase', fontFamily: 'Barlow, sans-serif' }}>Post a Clip</span>
+          </div>
+          {signInPrompt && <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700, textAlign: 'center', marginBottom: 20 }}>Sign in to upload clips.</div>}
+        </>
+      )}
 
       {/* Upload Modal */}
       {(showModal || modalClosing) && createPortal(
