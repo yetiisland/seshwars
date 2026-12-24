@@ -105,16 +105,17 @@ async function loadActivities({ friendIds, userLocation, radiusIndex, offset, li
   return items.filter(item => {
     const sp = item.spot
     if (!sp) return false
-    const isFriend = friendIds?.includes(item.userId)
+    const isFriend = friendIds instanceof Set ? friendIds.has(item.userId) : friendIds?.includes?.(item.userId)
     if (isFriend) return true
     if (!userLocation || sp.latitude == null || sp.longitude == null) return radius == null
+
     if (radius == null) return true
     const dist = haversineDistance(userLocation.latitude, userLocation.longitude, sp.latitude, sp.longitude)
     return dist <= radius
   })
 }
 
-export default function HomeFeed({ isActive, user, friendIds, userLocation, onSpotClick, onSearch, onAddSpot }) {
+export default function HomeFeed({ isActive, user, friendIds, userLocation, onSpotClick, onSearch, onAddSpot, onGoProfile }) {
   const [items, setItems] = useState([])
   const [loading, setLoading] = useState(true)
   const [loadingMore, setLoadingMore] = useState(false)
@@ -213,61 +214,96 @@ export default function HomeFeed({ isActive, user, friendIds, userLocation, onSp
               const sp = item.spot
               const thumb = item.photo || sp?.photos?.[0]
               const city = cityFromAddress(sp?.address)
-              const isFriend = friendIds?.includes(item.userId)
+              const isFriend = friendIds instanceof Set ? friendIds.has(item.userId) : friendIds?.includes?.(item.userId)
               const friendship = friendships[item.userId] ?? null
               const isSelf = user?.id === item.userId
               return (
                 <div
                   key={item.id}
-                  style={{ background: '#fff', borderRadius: 10, overflow: 'hidden', marginBottom: 12, cursor: 'pointer' }}
-                  onClick={() => sp && onSpotClick?.(sp)}
+                  style={{ background: '#fff', borderRadius: 10, overflow: 'hidden', marginBottom: 12 }}
                 >
+                  {/* Top user row */}
+                  <div
+                    style={{ padding: '10px 12px 8px', display: 'flex', alignItems: 'center', gap: 8, cursor: item.userId ? 'pointer' : 'default' }}
+                    onClick={() => item.userId && onGoProfile?.({ id: item.userId, username: profile?.username, avatar_url: profile?.avatar_url })}
+                  >
+                    <InitialsAvatar
+                      avatarUrl={profile?.avatar_url}
+                      initials={(profile?.first_name || profile?.username || '?')[0]?.toUpperCase()}
+                      size={32}
+                      bg="#d4785a"
+                    />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-primary)' }}>
+                        @{profile?.username || profile?.first_name || 'someone'}
+                      </span>
+                      <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}> {item.action}</span>
+                      <span style={{ fontSize: 11, color: 'var(--text-muted)', marginLeft: 6 }}>{relativeTime(item.createdAt)}</span>
+                    </div>
+                    {!isSelf && item.userId && user && (
+                      <div onClick={e => e.stopPropagation()}>
+                        <AddFriendButton
+                          targetUserId={item.userId}
+                          friendshipStatus={friendship?.status ?? null}
+                          isRequester={friendship?.isRequester ?? false}
+                          friendshipId={friendship?.friendshipId ?? null}
+                          onChange={(status, row) => setFriendships(prev => ({
+                            ...prev,
+                            [item.userId]: {
+                              status,
+                              friendshipId: row?.id ?? prev[item.userId]?.friendshipId,
+                              isRequester: row ? row.requester_id === user.id : prev[item.userId]?.isRequester,
+                            },
+                          }))}
+                          labels={{ add: 'Follow +', accept: 'Follow Back +', pending: 'Requested', accepted: 'Friends' }}
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Full-width photo */}
                   {thumb && (
-                    <div style={{ width: '100%', aspectRatio: '16/9', background: '#E8DDD0', overflow: 'hidden' }}>
-                      <img src={transformImageUrl(thumb, 600)} alt="" width="600" height="338" loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                    <div
+                      onClick={() => sp && onSpotClick?.(sp)}
+                      style={{ width: '100%', aspectRatio: '4/3', background: '#E8DDD0', overflow: 'hidden', cursor: 'pointer' }}
+                    >
+                      <img src={transformImageUrl(thumb, 800)} alt="" loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
                     </div>
                   )}
-                  <div style={{ padding: '10px 12px 12px', display: 'flex', flexDirection: 'column', gap: 6 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <InitialsAvatar
-                        avatarUrl={profile?.avatar_url}
-                        initials={(profile?.first_name || profile?.username || '?')[0]?.toUpperCase()}
-                        size={32}
-                        bg="#d4785a"
-                      />
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-primary)' }}>
-                          @{profile?.username || profile?.first_name || 'someone'}
-                        </span>
-                        <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}> {item.action}</span>
-                        <span style={{ fontSize: 11, color: 'var(--text-muted)', marginLeft: 6 }}>{relativeTime(item.createdAt)}</span>
-                      </div>
-                      {!isSelf && item.userId && user && (
-                        <div onClick={e => e.stopPropagation()}>
-                          <AddFriendButton
-                            targetUserId={item.userId}
-                            friendshipStatus={friendship?.status ?? null}
-                            isRequester={friendship?.isRequester ?? false}
-                            friendshipId={friendship?.friendshipId ?? null}
-                            onChange={(status, row) => setFriendships(prev => ({
-                              ...prev,
-                              [item.userId]: {
-                                status,
-                                friendshipId: row?.id ?? prev[item.userId]?.friendshipId,
-                                isRequester: row ? row.requester_id === user.id : prev[item.userId]?.isRequester,
-                              },
-                            }))}
-                            labels={{ add: 'Follow +', accept: 'Follow Back +', pending: 'Requested', accepted: 'Friends' }}
-                          />
+
+                  {/* Bottom: spot info left + like/comment right */}
+                  <div style={{ padding: '8px 12px 12px', display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <div
+                      style={{ flex: 1, minWidth: 0, cursor: sp ? 'pointer' : 'default' }}
+                      onClick={() => sp && onSpotClick?.(sp)}
+                    >
+                      <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-primary)', lineHeight: 1.3 }}>{sp?.title}</div>
+                      {(city || (!isFriend && sp?.address)) && (
+                        <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700, marginTop: 2 }}>
+                          {city}
                         </div>
                       )}
                     </div>
-                    <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-primary)', lineHeight: 1.3 }}>{sp?.title}</div>
-                    {(city || (!isFriend && sp?.address)) && (
-                      <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700 }}>
-                        {!isFriend && city ? `${city}` : city}
+                    <div style={{ display: 'flex', gap: 14, flexShrink: 0, alignItems: 'center' }}>
+                      {/* Like icon — tapping opens spot */}
+                      <div
+                        onClick={() => sp && onSpotClick?.(sp)}
+                        style={{ display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}
+                      >
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                          <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" stroke="#d4785a" strokeWidth="1.6" strokeLinejoin="round" />
+                        </svg>
                       </div>
-                    )}
+                      {/* Comment icon — opens spot at comments */}
+                      <div
+                        onClick={() => sp && onSpotClick?.(sp, { scrollToComments: true })}
+                        style={{ display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}
+                      >
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                          <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" stroke="#3D4454" strokeWidth="1.6" strokeLinejoin="round" />
+                        </svg>
+                      </div>
+                    </div>
                   </div>
                 </div>
               )

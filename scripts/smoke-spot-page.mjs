@@ -117,11 +117,29 @@ async function runTest(browser, spot, flagOn) {
     return false
   })
 
+  // [FLAG] When preview is on: verify user row appears above the cover photo
+  let userRowAboveCover = null
+  if (flagOn) {
+    userRowAboveCover = await page.evaluate(() => {
+      // User row: first div with borderRadius '50%' (the avatar circle) inside the scroll area
+      // Cover photo: the 4:3 aspect-ratio div
+      const allDivs = Array.from(document.querySelectorAll('div'))
+      const coverDiv = allDivs.find(el => el.style.aspectRatio === '4 / 3' && el.style.position !== 'absolute')
+      if (!coverDiv) return { skip: true, reason: 'no cover div found' }
+      const coverRect = coverDiv.getBoundingClientRect()
+      // User row: a sibling/ancestor above the cover with an avatar circle
+      const avatarCircle = allDivs.find(el => el.style.borderRadius === '50%' && el.getBoundingClientRect().top < coverRect.top)
+      if (!avatarCircle) return { pass: false, reason: 'no avatar circle found above cover photo' }
+      return { pass: true }
+    })
+  }
+
   await ctx.close()
 
-  const pass = jsErrors.length === 0 && unhandled4xx.length === 0 && !crashText
+  const pass = jsErrors.length === 0 && unhandled4xx.length === 0 && !crashText &&
+    (userRowAboveCover === null || userRowAboveCover.skip || userRowAboveCover.pass)
 
-  return { spot: spot.slug, label: spot.label, flagOn, jsErrors, unhandled4xx, all4xx, crashText, titleVisible, pass }
+  return { spot: spot.slug, label: spot.label, flagOn, jsErrors, unhandled4xx, all4xx, crashText, titleVisible, userRowAboveCover, pass }
 }
 
 async function main() {
@@ -137,6 +155,7 @@ async function main() {
       if (result.jsErrors.length) result.jsErrors.forEach(e => console.log(`    JS ERROR: ${e}`))
       if (result.unhandled4xx.length) result.unhandled4xx.forEach(r => console.log(`    HTTP ${r.status}: ${r.url}\n      ${r.body}`))
       if (result.crashText) console.log(`    PAGE CRASH TEXT: ${result.crashText}`)
+      if (result.userRowAboveCover && !result.userRowAboveCover.skip && !result.userRowAboveCover.pass) console.log(`    USER ROW CHECK: ${result.userRowAboveCover.reason}`)
       if (result.all4xx.length) {
         const handled = result.all4xx.filter(r => isHandled4xx(r.url))
         if (handled.length) console.log(`    (${handled.length} handled 4xx: ${[...new Set(handled.map(r => r.url.split('?')[0]))].join(', ')})`)

@@ -8,9 +8,9 @@ const NAV_TABS_BASE = [
 ]
 
 const NAV_TABS_PREVIEW = [
+  { id: 'home', label: 'Home', Icon: HomeIcon },
   { id: 'spots', label: 'Spots', Icon: MapPinIcon },
   { id: 'saved', label: 'Saved', Icon: BookmarkIcon },
-  { id: 'home', label: 'Home', Icon: HomeIcon },
   { id: 'profile', label: 'Profile', Icon: null },
 ]
 

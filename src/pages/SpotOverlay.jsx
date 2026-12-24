@@ -142,27 +142,27 @@ export default function SpotOverlay({ slug, user, saved, hiddenIds, unhideSpot, 
           </svg>
         </div>
         <div style={{
-          flex: 1, textAlign: 'center', fontWeight: 700, color: 'var(--text-primary)',
-          overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', padding: '0 8px',
+          flex: 1, fontWeight: 700, color: 'var(--text-primary)',
+          overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
           ...(isPreviewOn()
-            ? { fontSize: 16, letterSpacing: 0, textTransform: 'none' }
-            : { fontSize: 12, letterSpacing: '1px', textTransform: 'uppercase' }),
+            ? { fontSize: 16, letterSpacing: 0, textTransform: 'none', marginLeft: 8, textAlign: 'left' }
+            : { fontSize: 12, letterSpacing: '1px', textTransform: 'uppercase', textAlign: 'center', padding: '0 8px' }),
         }}>
           {spot.title}
         </div>
         {isPreviewOn() ? (
           <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
             <div
-              onClick={() => onSavePress?.(spot)}
-              style={{ width: 32, height: 32, borderRadius: 6, border: '1.5px solid #d4785a', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
-            >
-              <BookmarkIcon color="#d4785a" size={18} filled={saved.has(spot.id)} />
-            </div>
-            <div
               onClick={() => setShowSettingsSheet(true)}
               style={{ width: 32, height: 32, borderRadius: 6, border: '1.5px solid #d4785a', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
             >
               <SettingsIcon color="#d4785a" size={16} />
+            </div>
+            <div
+              onClick={() => onSavePress?.(spot)}
+              style={{ width: 32, height: 32, borderRadius: 6, border: '1.5px solid #d4785a', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
+            >
+              <BookmarkIcon color="#d4785a" size={18} filled={saved.has(spot.id)} />
             </div>
             <div
               onClick={() => spotDetailRef.current?.triggerShare()}
@@ -207,6 +207,7 @@ export default function SpotOverlay({ slug, user, saved, hiddenIds, unhideSpot, 
           onUnhidePress={() => unhideSpot(spot.id)}
           sheetPad={sheetPad}
           scrollToCommentId={location.state?.scrollToCommentId}
+          scrollToComments={location.state?.scrollToComments}
         />
       </div>
 

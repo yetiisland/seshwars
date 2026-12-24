@@ -926,11 +926,12 @@ export default function App() {
                 <HomeFeed
                   isActive={effectiveTab === 'home'}
                   user={user}
-                  friendIds={[...friendIds]}
+                  friendIds={friendIds}
                   userLocation={userLocation}
                   onSpotClick={handleSpotClick}
                   onSearch={openSearch}
                   onAddSpot={openAdd}
+                  onGoProfile={goToProfile}
                 />
               </div>
             )}
@@ -1084,11 +1085,12 @@ export default function App() {
                   <HomeFeed
                     isActive={effectiveTab === 'home'}
                     user={user}
-                    friendIds={[...friendIds]}
+                    friendIds={friendIds}
                     userLocation={userLocation}
                     onSpotClick={handleSpotClick}
                     onSearch={openSearch}
                     onAddSpot={openAdd}
+                    onGoProfile={goToProfile}
                   />
                 </div>
               )}

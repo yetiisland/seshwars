@@ -45,7 +45,7 @@ const inlineLinkStyle = { fontSize: 11, color: '#d4785a', fontWeight: 700, curso
 // More" control in FriendsView.jsx.
 const viewMoreStyle = { padding: '8px 0 0', fontSize: 10, fontWeight: 700, color: '#d4785a', cursor: 'pointer', letterSpacing: 0.5, textTransform: 'uppercase' }
 
-export default function CommentsSection({ spotId, clipId, user, onGoProfile, scrollToCommentId, onCountChange }) {
+export default function CommentsSection({ spotId, clipId, user, onGoProfile, scrollToCommentId, onCountChange, noDivider }) {
   const [comments, setComments] = useState([])
   const [profiles, setProfiles] = useState({})
   const [myProfile, setMyProfile] = useState(null)
@@ -476,7 +476,7 @@ export default function CommentsSection({ spotId, clipId, user, onGoProfile, scr
 
   return (
     <div>
-      <div className="divider" />
+      {!noDivider && <div className="divider" />}
       <div className="section-label">Comments ({comments.length})</div>
       {deleteError && <div style={{ fontSize: 11, color: '#e07070', fontWeight: 700, marginBottom: 10 }}>{deleteError}</div>}
 

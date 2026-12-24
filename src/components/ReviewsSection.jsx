@@ -53,7 +53,7 @@ function StarMini({ rating }) {
   )
 }
 
-export default function ReviewsSection({ spotId, user, sectionRef, onStatsChange }) {
+export default function ReviewsSection({ spotId, user, sectionRef, onStatsChange, noDivider }) {
   const [reviews, setReviews] = useState([])
   const [myRating, setMyRating] = useState(0)
   const [myComment, setMyComment] = useState('')
@@ -154,7 +154,7 @@ export default function ReviewsSection({ spotId, user, sectionRef, onStatsChange
 
   return (
     <div ref={sectionRef}>
-      <div className="divider" />
+      {!noDivider && <div className="divider" />}
       <div className="section-label">Rate The Spot</div>
 
       {user ? (
