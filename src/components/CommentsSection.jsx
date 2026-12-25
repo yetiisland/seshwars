@@ -580,7 +580,7 @@ export default function CommentsSection({ spotId, clipId, user, onGoProfile, scr
       ) : (
         <div
           onClick={() => onGoProfile?.()}
-          style={{ fontSize: 11, color: '#d4785a', fontWeight: 700, marginBottom: 14, cursor: onGoProfile ? 'pointer' : 'default', textDecoration: onGoProfile ? 'underline' : 'none' }}
+          style={{ fontSize: 11, color: '#d4785a', fontWeight: 700, marginBottom: noDivider ? 0 : 14, cursor: onGoProfile ? 'pointer' : 'default', textDecoration: onGoProfile ? 'underline' : 'none' }}
         >
           Sign in to leave a comment.
         </div>
@@ -590,7 +590,7 @@ export default function CommentsSection({ spotId, clipId, user, onGoProfile, scr
       {topLevelComments.length === 0 ? null : (
         <>
           <div className="section-label">Replies ({topLevelComments.length})</div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginBottom: 14 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginBottom: noDivider ? 0 : 14 }}>
           {topLevelComments.map(comment => {
             const profile = profiles[comment.user_id]
             const isOwn = user?.id === comment.user_id

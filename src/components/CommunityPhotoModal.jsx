@@ -92,21 +92,22 @@ export default function CommunityPhotoModal({ spot, user, onAdded, onClose }) {
         {progress && <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700, textAlign: 'center', marginBottom: 12 }}>{progress}</div>}
 
         <input
+          id="sw-community-photo-input"
           ref={fileRef}
           type="file"
           accept="image/*"
           multiple
           style={{ position: 'absolute', width: 1, height: 1, padding: 0, margin: -1, overflow: 'hidden', clip: 'rect(0,0,0,0)', whiteSpace: 'nowrap', border: 0, opacity: 0 }}
           onChange={handleFiles}
-        />
-        <button
-          className="btn-salmon"
-          onClick={() => fileRef.current?.click()}
           disabled={uploading}
-          style={{ width: '100%' }}
+        />
+        <label
+          htmlFor={uploading ? undefined : 'sw-community-photo-input'}
+          className="btn-salmon"
+          style={{ width: '100%', display: 'block', textAlign: 'center', cursor: uploading ? 'default' : 'pointer', opacity: uploading ? 0.6 : 1 }}
         >
           {uploading ? progress || 'Uploading…' : 'Choose Photos'}
-        </button>
+        </label>
         <button
           onClick={onClose}
           style={{ width: '100%', marginTop: 10, background: 'transparent', border: 'none', fontSize: 12, color: 'var(--text-muted)', fontWeight: 700, cursor: 'pointer', padding: '8px 0' }}

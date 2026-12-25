@@ -64,6 +64,8 @@ export default function ReviewsSection({ spotId, user, sectionRef, onStatsChange
   const [pendingDeleteId, setPendingDeleteId] = useState(null)
   const [deleteError, setDeleteError] = useState('')
   const [submitError, setSubmitError] = useState('')
+  const [localAvg, setLocalAvg] = useState(null)
+  const [localCount, setLocalCount] = useState(0)
 
   const closeDeleteModal = () => {
     setDeleteModalClosing(true)
@@ -88,13 +90,16 @@ export default function ReviewsSection({ spotId, user, sectionRef, onStatsChange
       else { setMyReviewId(null) }
     }
 
-    if (onStatsChange) {
-      if (data.length > 0) {
-        const avg = data.reduce((a, r) => a + r.rating, 0) / data.length
-        onStatsChange(parseFloat(avg.toFixed(1)), data.length)
-      } else {
-        onStatsChange(null, 0)
-      }
+    if (data.length > 0) {
+      const avg = data.reduce((a, r) => a + r.rating, 0) / data.length
+      const rounded = parseFloat(avg.toFixed(1))
+      setLocalAvg(rounded)
+      setLocalCount(data.length)
+      onStatsChange?.(rounded, data.length)
+    } else {
+      setLocalAvg(null)
+      setLocalCount(0)
+      onStatsChange?.(null, 0)
     }
   }, [spotId, user?.id, onStatsChange])
 
@@ -116,12 +121,13 @@ export default function ReviewsSection({ spotId, user, sectionRef, onStatsChange
       const withProfile = { ...data, profile: profileMap[cu.id] || null }
       setMyReviewId(data.id)
       setMyComment('')
-      setReviews(prev => [withProfile, ...prev.filter(r => r.user_id !== cu.id)])
-      if (onStatsChange) {
-        const all = [withProfile, ...reviews.filter(r => r.user_id !== cu.id)]
-        const avg = all.reduce((a, r) => a + r.rating, 0) / all.length
-        onStatsChange(parseFloat(avg.toFixed(1)), all.length)
-      }
+      const all = [withProfile, ...reviews.filter(r => r.user_id !== cu.id)]
+      setReviews(all)
+      const avg = all.reduce((a, r) => a + r.rating, 0) / all.length
+      const rounded = parseFloat(avg.toFixed(1))
+      setLocalAvg(rounded)
+      setLocalCount(all.length)
+      onStatsChange?.(rounded, all.length)
     } else {
       console.error('[ReviewsSection] handleSubmit upsert failed:', error)
       setSubmitError('Could not save your rating. Try again.')
@@ -142,13 +148,16 @@ export default function ReviewsSection({ spotId, user, sectionRef, onStatsChange
     const next = reviews.filter(r => r.id !== deleteId)
     setReviews(next)
     if (myReviewId === deleteId) { setMyReviewId(null); setMyRating(0) }
-    if (onStatsChange) {
-      if (next.length > 0) {
-        const avg = next.reduce((a, r) => a + r.rating, 0) / next.length
-        onStatsChange(parseFloat(avg.toFixed(1)), next.length)
-      } else {
-        onStatsChange(null, 0)
-      }
+    if (next.length > 0) {
+      const avg = next.reduce((a, r) => a + r.rating, 0) / next.length
+      const rounded = parseFloat(avg.toFixed(1))
+      setLocalAvg(rounded)
+      setLocalCount(next.length)
+      onStatsChange?.(rounded, next.length)
+    } else {
+      setLocalAvg(null)
+      setLocalCount(0)
+      onStatsChange?.(null, 0)
     }
   }
 
@@ -159,8 +168,19 @@ export default function ReviewsSection({ spotId, user, sectionRef, onStatsChange
 
       {user ? (
         <div style={{ marginBottom: 16 }}>
-          <div style={{ marginBottom: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
             <StarRow value={myRating} onChange={setMyRating} size={28} />
+            {localAvg != null && localCount > 0 && (
+              <div style={{ flexShrink: 0, background: '#fff', border: '1px solid #EAD8C8', borderRadius: 6, padding: '5px 8px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none">
+                    <path d="M12 2L14.5 9.5H22.5L16.1 13.9L18.5 21.5L12 17.2L5.5 21.5L7.9 13.9L1.5 9.5H9.5Z" fill="#d4785a" />
+                  </svg>
+                  <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-primary)' }}>{localAvg.toFixed(1)}</span>
+                </div>
+                <div style={{ fontSize: 9, color: 'var(--text-dim)', fontWeight: 700, letterSpacing: 0.5, textTransform: 'uppercase', lineHeight: 1.3, marginTop: 2 }}>{localCount} {localCount === 1 ? 'rating' : 'ratings'}</div>
+              </div>
+            )}
           </div>
           {myRating > 0 && (
             <textarea

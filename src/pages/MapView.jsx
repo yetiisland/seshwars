@@ -203,6 +203,8 @@ function MapView({ spots, saved, onSavePress, onSpotClick, onAddSpot, userLocati
   const initializedRef = useRef(!!_savedViewState)
   const mapRef = useRef()
   const regionFitRef = useRef(null)
+  const peekCardRef = useRef(null)
+  const mobilePeekPadding = useRef(280)
 
   // [FLAG] Bbox loading — accumulates spots as map pans/zooms
   const bboxCacheRef = useRef({}) // spotId -> spot
@@ -229,6 +231,30 @@ function MapView({ spots, saved, onSavePress, onSpotClick, onAddSpot, userLocati
     const t = setTimeout(() => { mapRef.current?.getMap()?.resize() }, 0)
     return () => clearTimeout(t)
   }, [isActive])
+
+  // Track peek card height to dynamically adjust map padding so the selected
+  // pin always sits the same visual distance above the card top regardless of
+  // how tall the card is (description vs no-description spots differ ~40px).
+  useEffect(() => {
+    if (!selected || isDesktop) return
+    const el = peekCardRef.current
+    if (!el) return
+    const updatePadding = () => {
+      const wrapperH = el.offsetHeight
+      const canvasH = mapRef.current?.getMap()?.getContainer()?.offsetHeight || 688
+      // Derived from: pinY = (canvasH - P) / 2, cardTop = canvasH - wrapperH,
+      // desiredGap G = 116 → P = -canvasH + 222 + 2*wrapperH + 2*G
+      const P = Math.max(wrapperH + 80, Math.round(-canvasH + 222 + 2 * wrapperH + 232))
+      if (Math.abs(P - mobilePeekPadding.current) > 2) {
+        mobilePeekPadding.current = P
+        mapRef.current?.getMap()?.easeTo({ padding: { top: 60, bottom: P, left: 0, right: 0 }, duration: 200 })
+      }
+    }
+    updatePadding()
+    const observer = new ResizeObserver(updatePadding)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [selected, isDesktop])
 
   // The location chip appearing/disappearing can change the map container's
   // rendered size. Mapbox caches container dimensions and won't notice on
@@ -541,11 +567,7 @@ function MapView({ spots, saved, onSavePress, onSpotClick, onAddSpot, userLocati
       map.flyTo({
         center: [spot.longitude, spot.latitude],
         zoom: Math.max(mapRef.current?.getMap().getZoom() || 14, 14),
-        // Desktop bottom padding is 16px larger than mobile's, on top of the
-        // existing offset — larger bottom padding shrinks the map's centered
-        // viewport from below, pushing the selected pin up by that much so
-        // it clears the peek card + LIST/MAP pill now stacked beneath it.
-        padding: { top: 60, bottom: isDesktop ? 336 : 280, left: 0, right: 0 },
+        padding: { top: 60, bottom: isDesktop ? 336 : mobilePeekPadding.current, left: 0, right: 0 },
         duration: 400,
         essential: true,
       })
@@ -670,7 +692,7 @@ function MapView({ spots, saved, onSavePress, onSpotClick, onAddSpot, userLocati
               />
             </div>
           ) : (
-            <div className="mobile-peek-card" style={{ position: 'absolute', bottom: 60, left: 0, right: 0, padding: '0 12px 8px', zIndex: LAYERS.PAGE_CONTENT + 10 }}>
+            <div ref={peekCardRef} className="mobile-peek-card" style={{ position: 'absolute', bottom: 60, left: 0, right: 0, padding: '0 12px 8px', zIndex: LAYERS.PAGE_CONTENT + 10 }}>
               <div style={{ width: 32, height: 3, background: '#C8CAD4', borderRadius: 2, margin: '8px auto 10px' }} />
               <SpotCard
                 spot={selected}

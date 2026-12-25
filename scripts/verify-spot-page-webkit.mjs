@@ -308,16 +308,17 @@ async function main() {
   // ═══════════════════════════════════════════════════════════
   console.log('\n── Item 6: Nav icon stroke ──')
   const navStroke = await page.evaluate(() => {
-    const paths = Array.from(document.querySelectorAll('path, polyline, rect'))
-    // HomeIcon path contains the house shape
-    const homePath = paths.find(p => {
+    const svgs = Array.from(document.querySelectorAll('svg'))
+    // HomeIcon: viewBox "0 0 48 48", path starts with "M7 20.4 24 7"
+    const homeSvg = svgs.find(s => s.getAttribute('viewBox') === '0 0 48 48' && s.querySelector('path[d*="M7 20.4"]'))
+    const homePath = homeSvg?.querySelector('path[d*="M7 20.4"]')
+    // BookmarkIcon (Saved) path — viewBox "0 0 48 48"
+    const savedPath = Array.from(document.querySelectorAll('path')).find(p => {
       const d = p.getAttribute('d') || ''
-      return d.includes('3') && d.includes('10') && d.includes('19') && d.includes('M')
-    })
-    // BookmarkIcon (Saved) path
-    const savedPath = paths.find(p => {
-      const d = p.getAttribute('d') || ''
-      return d.toLowerCase().includes('bookmark') || (d.includes('L') && d.includes('17') && d.includes('3'))
+      return d.includes('L') && d.includes('17') && d.includes('3') && d.includes('48')
+    }) || Array.from(document.querySelectorAll('path')).find(p => {
+      const sv = p.closest('svg')
+      return sv?.getAttribute('viewBox') === '0 0 48 48' && p.getAttribute('stroke-width')
     })
     const getSW = (el) => {
       if (!el) return null
@@ -330,10 +331,11 @@ async function main() {
       savedSW: getSW(savedPath),
       homeFound: !!homePath,
       savedFound: !!savedPath,
+      homeViewBox: homeSvg?.getAttribute('viewBox'),
     }
   })
   if (navStroke.homeFound) {
-    assert('6 HomeIcon strokeWidth in range 2.5–3.0', navStroke.homeSW >= 2.5 && navStroke.homeSW <= 3.0, `homeSW=${navStroke.homeSW}`)
+    assert('6 HomeIcon viewBox=48×48 strokeWidth=5.33', navStroke.homeSW === 5.33 && navStroke.homeViewBox === '0 0 48 48', `homeSW=${navStroke.homeSW} viewBox=${navStroke.homeViewBox}`)
   } else {
     assert('6 HomeIcon strokeWidth (skipped)', true, 'home path not found in DOM')
   }

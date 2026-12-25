@@ -1,15 +1,11 @@
 import { useState, useEffect } from 'react'
 import { supabase } from '../lib/supabase'
 
-// Filled pill — copied verbatim from the notification card's "View" action
-// button in ProfileView.jsx (src/pages/ProfileView.jsx ~line 1050-1055).
-const primaryBtnStyle = { flexShrink: 0, background: '#d4785a', border: 'none', borderRadius: 6, padding: '5px 12px', cursor: 'pointer', display: 'flex', alignItems: 'center' }
-const primaryBtnTextStyle = { fontSize: 10, fontWeight: 700, color: '#fff', letterSpacing: 0.5, textTransform: 'uppercase', lineHeight: 1 }
+const primaryBtnStyle = { flexShrink: 0, background: '#d4785a', border: 'none', borderRadius: 6, padding: '8px 14px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 5 }
+const primaryBtnTextStyle = { fontSize: 11, fontWeight: 700, color: '#fff', letterSpacing: 0.5, textTransform: 'uppercase', lineHeight: 1 }
 
-// Outline pill — copied verbatim from the "Edit Profile" button in
-// ProfileView.jsx (~line 472-486), used here for inert/disabled states.
-const outlineBtnStyle = { display: 'inline-flex', alignItems: 'center', border: '1px solid rgba(212,120,90,0.5)', borderRadius: 6, padding: '5px 12px', cursor: 'default' }
-const outlineBtnTextStyle = { fontSize: 10, fontWeight: 700, color: 'var(--salmon)', letterSpacing: 0.5, textTransform: 'uppercase' }
+const outlineBtnStyle = { display: 'inline-flex', alignItems: 'center', gap: 5, border: '1px solid rgba(212,120,90,0.5)', borderRadius: 6, padding: '8px 14px', cursor: 'default' }
+const outlineBtnTextStyle = { fontSize: 11, fontWeight: 700, color: 'var(--salmon)', letterSpacing: 0.5, textTransform: 'uppercase' }
 
 // Copied verbatim from the existing inline error text used in
 // ProfileView.jsx (auth error, delete-account error, password error).
@@ -128,6 +124,9 @@ export default function AddFriendButton({ targetUserId, friendshipStatus, isRequ
     return null
   }
 
+  const showPlus = filled && (status === null || status === undefined || (status === 'pending' && !requester))
+  const showCheck = status === 'accepted'
+
   return (
     <div>
       <div
@@ -136,9 +135,20 @@ export default function AddFriendButton({ targetUserId, friendshipStatus, isRequ
           ? { ...primaryBtnStyle, opacity: disabled ? 0.6 : 1 }
           : outlineBtnStyle}
       >
+        {showPlus && (
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" style={{ flexShrink: 0 }}>
+            <line x1="6" y1="2" x2="6" y2="10" stroke="#fff" strokeWidth="2" strokeLinecap="round" />
+            <line x1="2" y1="6" x2="10" y2="6" stroke="#fff" strokeWidth="2" strokeLinecap="round" />
+          </svg>
+        )}
         <span style={filled ? primaryBtnTextStyle : outlineBtnTextStyle}>
           {label}
         </span>
+        {showCheck && (
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" style={{ flexShrink: 0 }}>
+            <path d="M2 6L5 9L10 3" stroke="var(--salmon)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        )}
       </div>
       {error && <div style={errorTextStyle}>{error}</div>}
     </div>

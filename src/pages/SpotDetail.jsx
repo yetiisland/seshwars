@@ -1078,9 +1078,12 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
                     <div
                       key="upload"
                       onClick={e => { e.stopPropagation(); if (user) setShowAddCommunityPhoto(true) }}
-                      onTouchStart={e => e.stopPropagation()}
-                      style={{ position: 'absolute', inset: 0, transform: translateX, transition, willChange: 'transform', background: '#2a2a2a', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, cursor: 'pointer' }}
+                      style={{ position: 'absolute', inset: 0, transform: translateX, transition, willChange: 'transform', background: '#2a2a2a', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 10, cursor: 'pointer' }}
                     >
+                      <svg width="32" height="32" viewBox="0 0 24 24" fill="none">
+                        <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" stroke="#FDF8F0" strokeWidth="1.5" strokeLinejoin="round" />
+                        <circle cx="12" cy="13" r="4" stroke="#FDF8F0" strokeWidth="1.5" />
+                      </svg>
                       <div style={{ fontSize: 14, fontWeight: 700, color: '#FDF8F0', textAlign: 'center', padding: '0 24px', lineHeight: 1.4 }}>Got Photos Of This Spot?</div>
                       <div style={{ background: 'transparent', border: '1.5px solid #FDF8F0', borderRadius: 6, padding: '7px 18px', fontSize: 11, fontWeight: 700, color: '#FDF8F0', letterSpacing: 0.5, textTransform: 'uppercase' }}>
                         Upload Photos
@@ -1151,6 +1154,15 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
                 style={{ width: 34, height: 34, borderRadius: 6, background: '#f5e6e0', border: '1px solid #e8c0b0', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
               >
                 <BookmarkIcon color="#d4785a" size={16} filled={saved} />
+              </div>
+            )}
+            {isPreviewOn() && (
+              <div
+                onClick={e => { e.stopPropagation(); setShareSheetMode('choice'); setShowShareSheet(true) }}
+                onTouchStart={e => e.stopPropagation()}
+                style={{ width: 34, height: 34, borderRadius: 6, background: '#f5e6e0', border: '1px solid #e8c0b0', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
+              >
+                <ShareIcon color="#d4785a" />
               </div>
             )}
             {!isPreviewOn() && (
@@ -1328,7 +1340,7 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
                 <div style={{ marginLeft: 'auto', display: 'flex', gap: 10, alignItems: 'center', flexShrink: 0 }}>
                   {likesAvailable && (
                     <div onClick={handleLike} style={{ display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}>
-                      <svg width="18" height="18" viewBox="0 0 24 24" fill={likedByMe ? '#d4785a' : 'none'}>
+                      <svg width="28" height="28" viewBox="0 0 24 24" fill={likedByMe ? '#d4785a' : 'none'}>
                         <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" stroke="#d4785a" strokeWidth="1.6" />
                       </svg>
                       <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-primary)' }}>{likeCount}</span>
@@ -1338,7 +1350,7 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
                     onClick={() => commentsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
                     style={{ display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}
                   >
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none">
                       <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" stroke="#3D4454" strokeWidth="1.6" strokeLinejoin="round" />
                     </svg>
                     <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-primary)' }}>{commentCount}</span>
@@ -1408,11 +1420,6 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
               >
                 {deriveCreditLabel(spot.credit_name, spot.credit_url)}
               </span>
-              {isAdmin && (
-                <IconBox size={30} onClick={() => setShowCreditSheet(true)}>
-                  <PencilIcon color="#d4785a" />
-                </IconBox>
-              )}
             </div>
           )}
 
@@ -1460,7 +1467,7 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
 
           {/* About */}
           {isPreviewOn() ? (
-            <div style={{ background: '#fff', border: '1px solid #EAD8C8', borderRadius: 10, padding: '12px 14px', marginBottom: 14 }}>
+            <div style={{ background: '#fff', border: '1px solid #EAD8C8', borderRadius: 10, padding: '12px 14px', marginBottom: 14, marginTop: 16 }}>
               <div className="section-label" style={{ marginBottom: 6 }}>About This Spot</div>
               <div style={{ fontSize: 12, color: 'var(--text-primary)', lineHeight: 1.6 }}>
                 {spot.description || 'No description added.'}
@@ -1952,8 +1959,12 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
                 return (
                   <div key="lb-upload"
                     onClick={e => { e.stopPropagation(); setLightboxOpen(false); setShowAddCommunityPhoto(true) }}
-                    style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, transform: translateX, transition: trans, willChange: 'transform', background: '#2a2a2a', cursor: 'pointer' }}
+                    style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 10, transform: translateX, transition: trans, willChange: 'transform', background: '#2a2a2a', cursor: 'pointer' }}
                   >
+                    <svg width="40" height="40" viewBox="0 0 24 24" fill="none">
+                      <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" stroke="#FDF8F0" strokeWidth="1.5" strokeLinejoin="round" />
+                      <circle cx="12" cy="13" r="4" stroke="#FDF8F0" strokeWidth="1.5" />
+                    </svg>
                     <div style={{ fontSize: 16, fontWeight: 700, color: '#FDF8F0', textAlign: 'center', padding: '0 32px', lineHeight: 1.4 }}>Got Photos Of This Spot?</div>
                     <div style={{ background: 'transparent', border: '1.5px solid #FDF8F0', borderRadius: 6, padding: '8px 20px', fontSize: 12, fontWeight: 700, color: '#FDF8F0', letterSpacing: 0.5, textTransform: 'uppercase' }}>
                       Upload Photos

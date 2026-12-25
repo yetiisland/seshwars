@@ -167,12 +167,6 @@ export default function SpotOverlay({ slug, user, saved, hiddenIds, unhideSpot, 
             >
               <SettingsIcon color="#d4785a" size={16} />
             </div>
-            <div
-              onClick={() => spotDetailRef.current?.triggerShare()}
-              style={{ width: 32, height: 32, borderRadius: 6, border: '1.5px solid #d4785a', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
-            >
-              <ShareIcon color="#d4785a" />
-            </div>
           </div>
         ) : (
           (isOwner || isAdmin) ? (
