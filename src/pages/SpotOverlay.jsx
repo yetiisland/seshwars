@@ -7,7 +7,6 @@ import { isAdminUser } from '../lib/admin'
 import SpotDetail from './SpotDetail'
 import OpenInAppSheet from '../components/OpenInAppSheet'
 import { LAYERS } from '../lib/layers'
-import { isPreviewOn } from '../lib/featureFlags'
 import { SettingsIcon, ShareIcon } from '../components/Icons'
 
 // Renders a spot's detail page ON TOP OF App (position:fixed, full screen,
@@ -144,46 +143,29 @@ export default function SpotOverlay({ slug, user, saved, hiddenIds, unhideSpot, 
         <div style={{
           position: 'absolute', left: 0, right: 0,
           textAlign: 'center', pointerEvents: 'none',
-          padding: isPreviewOn() ? '0 90px' : '0 56px',
+          padding: '0 90px',
           overflow: 'hidden',
         }}>
           <span style={{
             display: 'block',
             fontWeight: 700, color: 'var(--text-primary)',
             overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-            ...(isPreviewOn()
-              ? { fontSize: 16, letterSpacing: 0, textTransform: 'none' }
-              : { fontSize: 12, letterSpacing: '1px', textTransform: 'uppercase' }),
+            ...{ fontSize: 16, letterSpacing: 0, textTransform: 'none' },
           }}>
             {spot.title}
           </span>
         </div>
-        {isPreviewOn() ? (
-          (isOwner || isAdmin) ? (
-            <div style={{ display: 'flex', gap: 6, flexShrink: 0, marginLeft: 'auto', position: 'relative', zIndex: 1 }}>
-              <div
-                onClick={() => spotDetailRef.current?.handleEditClick()}
-                style={{ width: 32, height: 32, borderRadius: 6, border: '1.5px solid #d4785a', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
-              >
-                <SettingsIcon color="#d4785a" size={16} />
-              </div>
-            </div>
-          ) : (
-            <div style={{ width: 32 }} />
-          )
-        ) : (
-          (isOwner || isAdmin) ? (
+        {(isOwner || isAdmin) ? (
+          <div style={{ display: 'flex', gap: 6, flexShrink: 0, marginLeft: 'auto', position: 'relative', zIndex: 1 }}>
             <div
               onClick={() => spotDetailRef.current?.handleEditClick()}
-              style={{ width: 32, height: 32, borderRadius: 6, border: '1.5px solid #d4785a', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flexShrink: 0, position: 'relative', zIndex: 1 }}
+              style={{ width: 32, height: 32, borderRadius: 6, border: '1.5px solid #d4785a', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
             >
-              <svg width="11" height="11" viewBox="0 0 14 14" fill="none">
-                <path d="M9.5 2L12 4.5L5 11.5H2.5V9L9.5 2Z" stroke="#d4785a" strokeWidth="1.3" strokeLinejoin="round" />
-              </svg>
+              <SettingsIcon color="#d4785a" size={16} />
             </div>
-          ) : (
-            <div style={{ width: 32 }} />
-          )
+          </div>
+        ) : (
+          <div style={{ width: 32 }} />
         )}
       </div>
 

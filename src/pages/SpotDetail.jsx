@@ -37,7 +37,6 @@ import { LAYERS } from '../lib/layers'
 import { buildStaticMapUrl, clampStaticMapDimension, STATIC_MAP_ZOOM } from '../lib/staticMap'
 import { coverCropStyle } from '../lib/coverCrop'
 import { PIN_ANCHOR } from '../lib/pinConfig'
-import { isPreviewOn } from '../lib/featureFlags'
 import CommunityPhotoModal from '../components/CommunityPhotoModal'
 import { dbg } from '../lib/debugLog'
 
@@ -285,8 +284,8 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
     () => [...ownerPhotos, ...communityPhotos.map((c) => c.photo_url)],
     [ownerPhotos, communityPhotos]
   )
-  const showAddTile = isPreviewOn() && communityPhotosAvailable && !!user && spot.visibility === 'public'
-  const showSatSlide = isPreviewOn() && hasCoords
+  const showAddTile = communityPhotosAvailable && !!user && spot.visibility === 'public'
+  const showSatSlide = hasCoords
 
   // Single source of truth for every slide in the cover/thumbnail/lightbox.
   const allSlides = useMemo(() => {
@@ -353,6 +352,10 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
   // ── Data fetching ─────────────────────────────────────────────
   useEffect(() => {
     if (!spot.id) return
+    setPublisherFetched(false)
+    setPublisherUsername('')
+    setPublisherAvatar(null)
+    setPublisherInitial('')
 
     // Publisher profile
     if (spot.added_by) {
@@ -382,7 +385,7 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
     } else {
       setPublisherFetched(true)
     }
-  }, [spot.id, user?.id])
+  }, [spot.id, spot.added_by, user?.id])
 
   // ── Trick list sheet data — fetched as soon as the spot page loads
   // (not when the sheet opens), so AddToTrickListSheet can derive its
@@ -474,7 +477,7 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
       const now = Date.now()
       const isDoubleTap = now - lastTapTimeRef.current < 300
       lastTapTimeRef.current = now
-      if (isPreviewOn() && isDoubleTap && likesAvailable && currentSlide.type === 'photo') {
+      if (isDoubleTap && likesAvailable && currentSlide.type === 'photo') {
         setShowLikeAnimation(true)
         setTimeout(() => setShowLikeAnimation(false), 800)
         if (!likedByMe) handleLike()
@@ -969,9 +972,8 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
     <div style={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden', position: 'relative' }}>
       <div className="scroll-area" ref={scrollAreaRef}>
 
-        {/* ── [FLAG] User row — above hero ─────────────────── */}
-        {isPreviewOn() && (
-          <div style={{ background: '#FDF8F0', padding: '10px 8px 6px', display: 'flex', alignItems: 'center', gap: 10 }}>
+        {/* ── User row — above hero ─────────────────── */}
+        <div style={{ background: '#FDF8F0', padding: '10px 8px 6px', display: 'flex', alignItems: 'center', gap: 10 }}>
             {!spot.added_by || (publisherFetched && !publisherUsername && !publisherInitial && !publisherAvatar) ? (
               /* "Added by Sesh Wars" fallback */
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1 }}>
@@ -1052,7 +1054,6 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
               </>
             )}
           </div>
-        )}
 
         {/* ── Hero Photo (4:3) ───────────────────────────────── */}
         <div
@@ -1158,42 +1159,20 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
                 </svg>
               </div>
             )}
-            {isPreviewOn() && (
-              <div
-                onClick={e => { e.stopPropagation(); onSavePress?.(spot) }}
-                onTouchStart={e => e.stopPropagation()}
-                style={{ width: 34, height: 34, borderRadius: 6, background: '#f5e6e0', border: '1px solid #e8c0b0', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
-              >
-                <BookmarkIcon color="#d4785a" size={16} filled={saved} />
-              </div>
-            )}
-            {isPreviewOn() && (
-              <div
-                onClick={e => { e.stopPropagation(); setShareSheetMode('choice'); setShowShareSheet(true) }}
-                onTouchStart={e => e.stopPropagation()}
-                style={{ width: 34, height: 34, borderRadius: 6, background: '#f5e6e0', border: '1px solid #e8c0b0', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
-              >
-                <ShareIcon color="#d4785a" />
-              </div>
-            )}
-            {!isPreviewOn() && (
-              <div
-                onClick={e => { e.stopPropagation(); setShareSheetMode('choice'); setShowShareSheet(true) }}
-                onTouchStart={e => e.stopPropagation()}
-                style={{ width: 34, height: 34, borderRadius: 6, background: '#f5e6e0', border: '1px solid #e8c0b0', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
-              >
-                <ShareIcon color="#d4785a" />
-              </div>
-            )}
-            {!isPreviewOn() && (isOwner || isAdmin) && (
-              <div
-                onClick={e => { e.stopPropagation(); handleEditClick() }}
-                onTouchStart={e => e.stopPropagation()}
-                style={{ width: 34, height: 34, borderRadius: 6, background: '#f5e6e0', border: '1px solid #e8c0b0', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
-              >
-                <SettingsIcon color="#d4785a" size={16} />
-              </div>
-            )}
+            <div
+              onClick={e => { e.stopPropagation(); onSavePress?.(spot) }}
+              onTouchStart={e => e.stopPropagation()}
+              style={{ width: 34, height: 34, borderRadius: 6, background: '#f5e6e0', border: '1px solid #e8c0b0', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
+            >
+              <BookmarkIcon color="#d4785a" size={16} filled={saved} />
+            </div>
+            <div
+              onClick={e => { e.stopPropagation(); setShareSheetMode('choice'); setShowShareSheet(true) }}
+              onTouchStart={e => e.stopPropagation()}
+              style={{ width: 34, height: 34, borderRadius: 6, background: '#f5e6e0', border: '1px solid #e8c0b0', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
+            >
+              <ShareIcon color="#d4785a" />
+            </div>
           </div>
 
           {/* Visibility + caution chips — bottom left, stacked */}
@@ -1254,8 +1233,8 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
           )}
         </div>
 
-        {/* ── [FLAG] Thumbnail strip ────────────────────────── */}
-        {isPreviewOn() && (allSlides.length > 1 || showAddTile) && (
+        {/* ── Thumbnail strip ────────────────────────── */}
+        {(allSlides.length > 1 || showAddTile) && (
           <div style={{ background: '#FDF8F0', paddingTop: 8, paddingBottom: 4, overflowX: 'auto', scrollbarWidth: 'none', touchAction: 'pan-x' }}>
             <div style={{ display: 'flex', gap: 4, alignItems: 'center', justifyContent: 'flex-start', padding: '0 14px', width: 'fit-content', minWidth: '100%', boxSizing: 'border-box' }}>
               {allSlides.map((slide, i) => {
@@ -1294,7 +1273,7 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
                   onClick={() => { dbg('add_button_click'); dbg('sheet_open_requested'); setShowAddCommunityPhoto(true) }}
                   style={{ flexShrink: 0, height: 52, aspectRatio: '4 / 3', borderRadius: 6, border: '2px solid #d4785a', background: 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', boxSizing: 'border-box', padding: 0, touchAction: 'manipulation' }}
                 >
-                  <svg viewBox="0 0 24 24" fill="none" stroke="#d4785a" strokeWidth="2" strokeLinecap="round" width="28" height="28">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="#d4785a" strokeWidth="1.03" strokeLinecap="round" width="28" height="28">
                     <circle cx="12" cy="12" r="9" />
                     <path d="M12 8v8M8 12h8" />
                   </svg>
@@ -1304,24 +1283,11 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
           </div>
         )}
 
-        {/* ── [FLAG] Add Photos text button ─────────────────── */}
-        {showAddTile && (
-          <div style={{ background: '#FDF8F0', display: 'flex', justifyContent: 'flex-end', paddingRight: 14, paddingTop: 6, paddingBottom: 2 }}>
-            <button
-              type="button"
-              onClick={() => setShowAddCommunityPhoto(true)}
-              style={{ background: 'none', border: '1.5px solid #d4785a', borderRadius: 6, color: '#d4785a', fontSize: 10, fontWeight: 700, letterSpacing: 0.5, textTransform: 'uppercase', padding: '5px 10px', cursor: 'pointer', touchAction: 'manipulation' }}
-            >
-              Add Photos
-            </button>
-          </div>
-        )}
-
         {/* ── Content ───────────────────────────────────────── */}
-        <div style={{ padding: isPreviewOn() ? '4px 8px 0' : '16px 14px 0', background: '#FDF8F0' }}>
+        <div style={{ padding: '4px 8px 0', background: '#FDF8F0' }}>
 
-          {/* ── [FLAG] GET DIRECTIONS bar ───────────────────── */}
-          {isPreviewOn() && hasCoords && (
+          {/* ── GET DIRECTIONS bar ───────────────────── */}
+          {hasCoords && (
             <div
               onClick={() => setShowMapsModal(true)}
               style={{ width: '100%', marginBottom: 14, padding: '13px 16px', borderRadius: 8, background: '#d4785a', display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer', boxSizing: 'border-box' }}
@@ -1337,36 +1303,10 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
             </div>
           )}
 
-          {/* Title row — flag OFF only */}
-          {!isPreviewOn() && (
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 6 }}>
-              <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-primary)', flex: 1, lineHeight: 1.3, paddingRight: 8 }}>{spot.title}</div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
-                {distance != null && <span className="dist-text">{distance} mi</span>}
-                <button
-                  className="btn-salmon"
-                  onClick={() => { if (!user) { onGoProfile?.(); return } setShowTrickSheet(true) }}
-                  style={{ width: 'auto', padding: '10px 14px', display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}
-                >
-                  <TrickListIcon color="#fff" size={14} filled />
-                  Trick List
-                </button>
-                <div
-                  onClick={() => { setShareSheetMode('choice'); setShowShareSheet(true) }}
-                  style={{ width: 34, height: 34, borderRadius: 6, border: '1.5px solid #d4785a', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
-                >
-                  <ShareIcon color="#d4785a" />
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Feature chips + like/comment icons (flag ON: icons on right of same row) */}
-          {(isPreviewOn() || (spot.features || []).length > 0 || (spot.lighting && spot.lighting !== 'Lights')) && (
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, alignItems: 'center', marginBottom: 8 }}>
-              {[...(spot.features || []), ...(spot.lighting && spot.lighting !== 'Lights' ? [spot.lighting] : [])].map(f => <span key={f} className="tag">{f}</span>)}
-              {isPreviewOn() && (
-                <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, alignItems: 'center', flexShrink: 0 }}>
+          {/* Feature chips + like/comment icons */}
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, alignItems: 'center', marginBottom: 8 }}>
+            {[...(spot.features || []), ...(spot.lighting && spot.lighting !== 'Lights' ? [spot.lighting] : [])].map(f => <span key={f} className="tag">{f}</span>)}
+            <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, alignItems: 'center', flexShrink: 0 }}>
                   {likesAvailable && (
                     <div onClick={handleLike} style={{ display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}>
                       <svg width="28" height="28" viewBox="0 0 24 24" fill={likedByMe ? '#d4785a' : 'none'}>
@@ -1395,59 +1335,8 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
                       <div style={{ fontSize: 9, color: 'var(--text-dim)', fontWeight: 700, letterSpacing: 0.5, textTransform: 'uppercase', lineHeight: 1.3, marginTop: 2 }}>Rating</div>
                     </div>
                   )}
-                </div>
-              )}
             </div>
-          )}
-
-          {/* Publisher + rating row — hidden when FLAG is on (publisher is now above
-              the gallery, rating moved to title row) */}
-          {!isPreviewOn() && ((publisherAvatar || publisherUsername || spot.added_by === null) || (avgRating != null && reviewCount > 0)) && (
-            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, marginBottom: 12 }}>
-              {(publisherAvatar || publisherUsername || spot.added_by === null) && (
-                <AddedByCard
-                  avatarUrl={publisherAvatar}
-                  initials={publisherInitial}
-                  username={publisherUsername}
-                  isAnonymous={spot.added_by === null}
-                  targetUserId={spot.added_by}
-                  friendship={publisherFriendship}
-                  onFriendshipChange={(status, row) => setPublisherFriendship(prev => ({
-                    ...prev,
-                    status,
-                    friendshipId: row?.id ?? prev.friendshipId,
-                    isRequester: row ? row.requester_id === user.id : prev.isRequester,
-                  }))}
-                />
-              )}
-              {avgRating != null && reviewCount > 0 && (
-                <div style={{ marginLeft: 'auto', flexShrink: 0, background: '#FFFFFF', border: '1px solid #EAD8C8', borderRadius: 6, padding: '10px 12px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
-                      <path d="M12 2L14.5 9.5H22.5L16.1 13.9L18.5 21.5L12 17.2L5.5 21.5L7.9 13.9L1.5 9.5H9.5Z" fill="#d4785a" />
-                    </svg>
-                    <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)' }}>
-                      {Number.isInteger(avgRating) ? avgRating : avgRating.toFixed(1)}
-                    </span>
-                  </div>
-                  <div style={{ fontSize: 10, color: 'var(--text-dim)', fontWeight: 700, letterSpacing: 0.5, textTransform: 'uppercase', lineHeight: 1.3, marginTop: 4 }}>Rating</div>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Spot Credit — shown here only in legacy mode; under preview flag it moves inside the About card */}
-          {!isPreviewOn() && spot.credit_url && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 12 }}>
-              <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>Spot Credit:</span>
-              <span
-                onClick={() => window.open(spot.credit_url, '_blank')}
-                style={{ fontSize: 11, color: '#d4785a', fontWeight: 700, cursor: 'pointer', textDecoration: 'underline', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
-              >
-                {deriveCreditLabel(spot.credit_name, spot.credit_url)}
-              </span>
-            </div>
-          )}
+          </div>
 
           {/* Moderation banners */}
           {modStatus === 'pending' && isAdmin && (
@@ -1489,89 +1378,56 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
             </div>
           )}
 
-          {!isPreviewOn() && <div className="divider" />}
-
           {/* About */}
-          {isPreviewOn() ? (
-            <div style={{ background: '#fff', border: '1px solid #EAD8C8', borderRadius: 10, padding: '12px 14px', marginBottom: 14, marginTop: 16 }}>
-              <div className="section-label" style={{ marginBottom: 6 }}>About This Spot</div>
-              <div style={{ fontSize: 12, color: 'var(--text-primary)', lineHeight: 1.6 }}>
-                {spot.description || 'No description added.'}
-              </div>
-              {spot.credit_url && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 8 }}>
-                  <span style={{ fontSize: 11, color: '#000', fontWeight: 700 }}>Spot Credit:</span>
-                  <span
-                    onClick={() => window.open(spot.credit_url, '_blank')}
-                    style={{ fontSize: 11, color: '#d4785a', fontWeight: 700, cursor: 'pointer', textDecoration: 'underline', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
-                  >
-                    {deriveCreditLabel(spot.credit_name, spot.credit_url)}
-                  </span>
-                </div>
-              )}
+          <div style={{ background: '#fff', border: '1px solid #EAD8C8', borderRadius: 10, padding: '12px 14px', marginBottom: 14, marginTop: 16 }}>
+            <div className="section-label" style={{ marginBottom: 6 }}>About This Spot</div>
+            <div style={{ fontSize: 12, color: 'var(--text-primary)', lineHeight: 1.6 }}>
+              {spot.description || 'No description added.'}
             </div>
-          ) : (
-            <>
-              <div className="section-label">About this spot</div>
-              <div style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.6, marginBottom: 14 }}>
-                {spot.description || 'No description added.'}
-              </div>
-            </>
-          )}
-
-          {/* [FLAG] Trick List + Post a Clip side by side */}
-          {isPreviewOn() ? (
-            <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
-              <button
-                className="btn-salmon"
-                onClick={() => { if (!user) { onGoProfile?.(); return } setShowTrickSheet(true) }}
-                style={{ flex: 1, padding: '11px 12px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
-              >
-                <TrickListIcon color="#fff" size={14} filled />
-                My Trick List
-              </button>
-              <button
-                onClick={() => { if (!user) { onGoProfile?.(); return } clipsSectionRef.current?.openUpload() }}
-                style={{ flex: 1, padding: '11px 12px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 6, border: '1.5px solid #d4785a', background: 'transparent', color: '#d4785a', fontSize: 12, fontWeight: 700, letterSpacing: 1, textTransform: 'uppercase', cursor: 'pointer', fontFamily: 'Barlow, sans-serif' }}
-              >
-                <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-                  <path d="M7 1V9" stroke="#d4785a" strokeWidth="1.5" strokeLinecap="round" />
-                  <path d="M4 4L7 1L10 4" stroke="#d4785a" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                  <path d="M2 8V12C2 12.6 2.4 13 3 13H11C11.6 13 12 12.6 12 12V8" stroke="#d4785a" strokeWidth="1.5" strokeLinecap="round" />
-                </svg>
-                Post a Clip
-              </button>
-            </div>
-          ) : (
-            <div style={{ marginBottom: 12 }}>
-              {!hasCoords ? null : (
-                <div
-                  onClick={() => setShowMapsModal(true)}
-                  style={{ width: '100%', padding: 13, borderRadius: 6, background: '#d4785a', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', marginBottom: 8 }}
+            {spot.credit_url && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 8 }}>
+                <span style={{ fontSize: 11, color: '#000', fontWeight: 700 }}>Spot Credit:</span>
+                <span
+                  onClick={() => window.open(spot.credit_url, '_blank')}
+                  style={{ fontSize: 11, color: '#d4785a', fontWeight: 700, cursor: 'pointer', textDecoration: 'underline', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
                 >
-                  <span style={{ fontSize: 12, fontWeight: 700, color: '#fff', letterSpacing: 1, textTransform: 'uppercase' }}>Get Directions</span>
-                </div>
-              )}
+                  {deriveCreditLabel(spot.credit_name, spot.credit_url)}
+                </span>
+              </div>
+            )}
+          </div>
+
+          {/* Trick List + Post a Clip side by side */}
+          <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+            <button
+              className="btn-salmon"
+              onClick={() => { if (!user) { onGoProfile?.(); return } setShowTrickSheet(true) }}
+              style={{ flex: 1, padding: '11px 12px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+            >
+              <TrickListIcon color="#fff" size={14} filled />
+              My Trick List
+            </button>
+            <button
+              onClick={() => { if (!user) { onGoProfile?.(); return } clipsSectionRef.current?.openUpload() }}
+              style={{ flex: 1, padding: '11px 12px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 6, border: '1.5px solid #d4785a', background: 'transparent', color: '#d4785a', fontSize: 12, fontWeight: 700, letterSpacing: 1, textTransform: 'uppercase', cursor: 'pointer', fontFamily: 'Barlow, sans-serif' }}
+            >
+              <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+                <path d="M7 1V9" stroke="#d4785a" strokeWidth="1.5" strokeLinecap="round" />
+                <path d="M4 4L7 1L10 4" stroke="#d4785a" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                <path d="M2 8V12C2 12.6 2.4 13 3 13H11C11.6 13 12 12.6 12 12V8" stroke="#d4785a" strokeWidth="1.5" strokeLinecap="round" />
+              </svg>
+              Post a Clip
+            </button>
+          </div>
+          <ClipsSection ref={clipsSectionRef} spotId={spot.id} user={user} onGoProfile={onGoProfile} isAdmin={isAdmin} noDivider={true} noUploadButton={true} />
+          <>
+            <div style={{ background: '#fff', border: '1px solid #EAD8C8', borderRadius: 10, padding: '12px 14px', marginBottom: 14 }}>
+              <ReviewsSection spotId={spot.id} user={user} onStatsChange={handleStatsChange} noDivider />
             </div>
-          )}
-          <ClipsSection ref={clipsSectionRef} spotId={spot.id} user={user} onGoProfile={onGoProfile} isAdmin={isAdmin} noDivider={isPreviewOn()} noUploadButton={isPreviewOn()} />
-          {isPreviewOn() ? (
-            <>
-              <div style={{ background: '#fff', border: '1px solid #EAD8C8', borderRadius: 10, padding: '12px 14px', marginBottom: 14 }}>
-                <ReviewsSection spotId={spot.id} user={user} onStatsChange={handleStatsChange} noDivider />
-              </div>
-              <div ref={commentsSectionRef} style={{ background: '#fff', border: '1px solid #EAD8C8', borderRadius: 10, padding: '12px 14px', marginBottom: 14 }}>
-                <CommentsSection spotId={spot.id} user={user} onGoProfile={onGoProfile} scrollToCommentId={scrollToCommentId} onCountChange={setCommentCount} noDivider />
-              </div>
-            </>
-          ) : (
-            <>
-              <ReviewsSection spotId={spot.id} user={user} onStatsChange={handleStatsChange} />
-              <div ref={commentsSectionRef}>
-                <CommentsSection spotId={spot.id} user={user} onGoProfile={onGoProfile} scrollToCommentId={scrollToCommentId} onCountChange={setCommentCount} />
-              </div>
-            </>
-          )}
+            <div ref={commentsSectionRef} style={{ background: '#fff', border: '1px solid #EAD8C8', borderRadius: 10, padding: '12px 14px', marginBottom: 14 }}>
+              <CommentsSection spotId={spot.id} user={user} onGoProfile={onGoProfile} scrollToCommentId={scrollToCommentId} onCountChange={setCommentCount} noDivider />
+            </div>
+          </>
 
           {/* ── Report section — moved to bottom ─────────── */}
           <div style={{ marginTop: 8 }}>

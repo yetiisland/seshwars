@@ -1080,20 +1080,18 @@ export default function App() {
                   onOpenFriendsHandled={() => setOpenFriends(false)}
                 />
               </div>
-              {isPreviewOn() && (
-                <div style={{ display: effectiveTab === 'home' ? 'flex' : 'none', flexDirection: 'column', flex: 1, minHeight: 0 }}>
-                  <HomeFeed
-                    isActive={effectiveTab === 'home'}
-                    user={user}
-                    friendIds={friendIds}
-                    userLocation={userLocation}
-                    onSpotClick={handleSpotClick}
-                    onSearch={openSearch}
-                    onAddSpot={openAdd}
-                    onGoProfile={goToProfile}
-                  />
-                </div>
-              )}
+              <div style={{ display: effectiveTab === 'home' ? 'flex' : 'none', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+                <HomeFeed
+                  isActive={effectiveTab === 'home'}
+                  user={user}
+                  friendIds={friendIds}
+                  userLocation={userLocation}
+                  onSpotClick={handleSpotClick}
+                  onSearch={openSearch}
+                  onAddSpot={openAdd}
+                  onGoProfile={goToProfile}
+                />
+              </div>
             </>
           )}
 

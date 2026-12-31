@@ -6,7 +6,6 @@ import InitialsAvatar from './InitialsAvatar'
 import AddFriendButton from './AddFriendButton'
 import { LAYERS } from '../lib/layers'
 import usePrefersReducedMotion from '../hooks/usePrefersReducedMotion'
-import { isPreviewOn } from '../lib/featureFlags'
 
 // Mention chip row animation timings — all in milliseconds unless noted.
 const MENTION_ROW_EXPAND_MS = 180
@@ -499,7 +498,7 @@ export default function CommentsSection({ spotId, clipId, user, onGoProfile, scr
               placeholder="Add a comment…"
               rows={2}
               style={{
-                width: '100%', resize: 'none', border: isPreviewOn() ? '1px solid #EAD8C8' : '1px solid #C8CAD4', borderRadius: 6,
+                width: '100%', resize: 'none', border: '1px solid #EAD8C8', borderRadius: 6,
                 padding: '8px 10px', fontSize: 16, fontFamily: 'Barlow, sans-serif',
                 color: 'var(--text-primary)', background: '#FFFFFF', outline: 'none',
                 lineHeight: 1.5, boxSizing: 'border-box',

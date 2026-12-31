@@ -7,7 +7,6 @@ import AddedByCard from './AddedByCard'
 import AddFriendButton from './AddFriendButton'
 import CommentsSection from './CommentsSection'
 import { LAYERS } from '../lib/layers'
-import { isPreviewOn } from '../lib/featureFlags'
 
 function relativeTime(ts) {
   const diff = Math.floor((Date.now() - new Date(ts).getTime()) / 1000)
@@ -111,7 +110,7 @@ const ClipsSection = forwardRef(function ClipsSection({ spotId, user, onGoProfil
     const profileMap = await fetchProfiles(data.map(c => c.user_id))
     setClips(data.map(c => ({ ...c, profile: profileMap[c.user_id] || null })))
 
-    if (isPreviewOn() && data.length > 0) {
+    if (data.length > 0) {
       const clipIds = data.map(c => c.id)
       const countsMap = {}
       const { data: commentRows } = await supabase.from('spot_comments').select('clip_id').in('clip_id', clipIds)
@@ -379,13 +378,13 @@ const ClipsSection = forwardRef(function ClipsSection({ spotId, user, onGoProfil
       {!noDivider && <div className="divider" />}
 
       {clips.length === 0 ? null : (
-        <div style={{ position: 'relative', margin: '0 -14px 12px' }}>
+        <div style={{ position: 'relative', margin: '0 -8px 12px' }}>
           <div style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: 36, background: 'linear-gradient(to right, transparent, #FDF8F0)', zIndex: LAYERS.PAGE_CONTENT + 2, pointerEvents: 'none' }} />
-          <div className="hide-scroll" style={{ display: 'flex', gap: 10, overflowX: 'auto', padding: '0 14px 4px' }}>
+          <div className="hide-scroll" style={{ display: 'flex', gap: 10, overflowX: 'auto', padding: '0 8px 4px' }}>
             {clips.map(clip => {
               const thumb = getThumbnail(clip)
               const uname = clip.profile?.username || clip.profile?.first_name || 'Anonymous'
-              const preview = isPreviewOn()
+              const preview = true
               const counts = preview ? (clipCountsMap[clip.id] || { likes: 0, comments: 0 }) : null
               const W = preview ? 187 : 140
               const H = preview ? 133 : 100

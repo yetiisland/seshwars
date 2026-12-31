@@ -3,7 +3,6 @@ import { createPortal } from 'react-dom'
 import { supabase } from '../lib/supabase'
 import InitialsAvatar from './InitialsAvatar'
 import { LAYERS } from '../lib/layers'
-import { isPreviewOn } from '../lib/featureFlags'
 
 function relativeTime(ts) {
   const diff = Math.floor((Date.now() - new Date(ts).getTime()) / 1000)
@@ -206,7 +205,7 @@ export default function ReviewsSection({ spotId, user, sectionRef, onStatsChange
       {!noDivider && <div className="divider" />}
       <div className="section-label">Rate The Spot</div>
 
-      {isPreviewOn() && user && myReviewId ? (
+      {user && myReviewId ? (
         <div style={{ marginBottom: 16 }}>
           <StarRow value={myRating} onChange={null} size={28} />
         </div>
@@ -214,17 +213,6 @@ export default function ReviewsSection({ spotId, user, sectionRef, onStatsChange
         <div style={{ marginBottom: 16 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
             <StarRow value={myRating} onChange={setMyRating} size={28} />
-            {localAvg != null && localCount > 0 && !isPreviewOn() && (
-              <div style={{ flexShrink: 0, background: '#fff', border: '1px solid #EAD8C8', borderRadius: 6, padding: '5px 8px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
-                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none">
-                    <path d="M12 2L14.5 9.5H22.5L16.1 13.9L18.5 21.5L12 17.2L5.5 21.5L7.9 13.9L1.5 9.5H9.5Z" fill="#d4785a" />
-                  </svg>
-                  <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-primary)' }}>{localAvg.toFixed(1)}</span>
-                </div>
-                <div style={{ fontSize: 9, color: 'var(--text-dim)', fontWeight: 700, letterSpacing: 0.5, textTransform: 'uppercase', lineHeight: 1.3, marginTop: 2 }}>{localCount} {localCount === 1 ? 'rating' : 'ratings'}</div>
-              </div>
-            )}
           </div>
           {myRating > 0 && (
             <textarea
@@ -233,7 +221,7 @@ export default function ReviewsSection({ spotId, user, sectionRef, onStatsChange
               placeholder="Add a written review (optional)…"
               rows={2}
               style={{
-                width: '100%', resize: 'none', border: isPreviewOn() ? '1px solid #EAD8C8' : '1px solid #C8CAD4', borderRadius: 6,
+                width: '100%', resize: 'none', border: '1px solid #EAD8C8', borderRadius: 6,
                 padding: '8px 10px', fontSize: 16, fontFamily: 'Barlow, sans-serif',
                 color: 'var(--text-primary)', background: '#FFFFFF', outline: 'none',
                 lineHeight: 1.5, boxSizing: 'border-box', marginBottom: 10,
@@ -271,7 +259,7 @@ export default function ReviewsSection({ spotId, user, sectionRef, onStatsChange
                     <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 5, lineHeight: 1.4, overflowWrap: 'break-word' }}>{review.comment}</div>
                   )}
                 </div>
-                {isOwn && (isPreviewOn() ? (
+                {isOwn && (
                   <div
                     onClick={() => { setEditSheetRating(review.rating); setEditSheetComment(review.comment || ''); setShowEditSheet(true) }}
                     style={{ cursor: 'pointer', flexShrink: 0, alignSelf: 'flex-start', padding: '1px 2px' }}
@@ -280,11 +268,7 @@ export default function ReviewsSection({ spotId, user, sectionRef, onStatsChange
                       <path d="M9.5 2L12 4.5L5 11.5H2.5V9L9.5 2Z" stroke="#C8CAD4" strokeWidth="1.3" strokeLinejoin="round" />
                     </svg>
                   </div>
-                ) : (
-                  <span onClick={() => { setDeleteError(''); setPendingDeleteId(review.id); setShowDeleteModal(true) }} style={{ fontSize: 13, color: '#C8CAD4', fontWeight: 700, cursor: 'pointer', flexShrink: 0, alignSelf: 'flex-start' }}>
-                    ×
-                  </span>
-                ))}
+                )}
               </div>
             )
           })}

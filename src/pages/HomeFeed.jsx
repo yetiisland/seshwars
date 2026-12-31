@@ -5,7 +5,6 @@ import { haversineDistance } from '../hooks/useGeolocation'
 import AddFriendButton from '../components/AddFriendButton'
 import InitialsAvatar from '../components/InitialsAvatar'
 import Navbar from '../components/Navbar'
-import { isPreviewOn } from '../lib/featureFlags'
 
 const RADII = [25, 50, 100, 250, null] // null = nationwide
 const TARGET = 20
@@ -86,9 +85,9 @@ async function loadActivities({ friendIds, userLocation, radiusIndex, offset, li
 
   const [spotsRes, reviewsRes, photosRes, clipsRes] = await Promise.all([
     baseSpotFilter.order('created_at', { ascending: false }).range(offset, offset + limit * 2),
-    supabase.from('spot_reviews').select('id,spot_id,user_id,rating,created_at,spots!inner(id,slug,title,photos,cover_crop,latitude,longitude,address,visibility,moderation_status)').eq('spots.visibility', 'public').eq('spots.moderation_status', 'approved').order('created_at', { ascending: false }).range(offset, offset + limit * 2),
-    supabase.from('spot_community_photos').select('id,spot_id,user_id,photo_url,created_at,spots!inner(id,slug,title,photos,cover_crop,latitude,longitude,address,visibility,moderation_status)').eq('spots.visibility', 'public').eq('spots.moderation_status', 'approved').eq('moderation_status', 'approved').order('created_at', { ascending: false }).range(offset, offset + limit * 2),
-    supabase.from('spot_clips').select('id,spot_id,user_id,thumbnail_url,url,created_at,spots!inner(id,slug,title,photos,cover_crop,latitude,longitude,address,visibility,moderation_status)').eq('spots.visibility', 'public').eq('spots.moderation_status', 'approved').or('moderation_status.eq.approved,moderation_status.is.null').order('created_at', { ascending: false }).range(offset, offset + limit * 2),
+    supabase.from('spot_reviews').select('id,spot_id,user_id,rating,created_at,spots!inner(id,slug,title,photos,cover_crop,latitude,longitude,address,added_by,visibility,moderation_status)').eq('spots.visibility', 'public').eq('spots.moderation_status', 'approved').order('created_at', { ascending: false }).range(offset, offset + limit * 2),
+    supabase.from('spot_community_photos').select('id,spot_id,user_id,photo_url,created_at,spots!inner(id,slug,title,photos,cover_crop,latitude,longitude,address,added_by,visibility,moderation_status)').eq('spots.visibility', 'public').eq('spots.moderation_status', 'approved').eq('moderation_status', 'approved').order('created_at', { ascending: false }).range(offset, offset + limit * 2),
+    supabase.from('spot_clips').select('id,spot_id,user_id,thumbnail_url,url,created_at,spots!inner(id,slug,title,photos,cover_crop,latitude,longitude,address,added_by,visibility,moderation_status)').eq('spots.visibility', 'public').eq('spots.moderation_status', 'approved').or('moderation_status.eq.approved,moderation_status.is.null').order('created_at', { ascending: false }).range(offset, offset + limit * 2),
   ])
 
   const items = []
@@ -212,8 +211,6 @@ export default function HomeFeed({ isActive, user, friendIds, userLocation, onSp
   useEffect(() => {
     if (isActive) load(true)
   }, [isActive, load])
-
-  if (!isPreviewOn()) return null
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', flex: 1, background: '#FDF8F0', overflow: 'hidden' }}>
