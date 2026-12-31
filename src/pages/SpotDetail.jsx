@@ -167,7 +167,7 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
   // ── Community photos ──────────────────────────────────────────
   const [communityPhotos, setCommunityPhotos] = useState([])
   const [communityPhotosAvailable, setCommunityPhotosAvailable] = useState(false)
-  const [showAddCommunityPhoto, setShowAddCommunityPhoto] = useState(false)
+  const [addPhotoFiles, setAddPhotoFiles] = useState(null)
   const [communityPhotoToast, setCommunityPhotoToast] = useState('')
   const addPhotoButtonRef = useRef()
 
@@ -284,7 +284,7 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
     () => [...ownerPhotos, ...communityPhotos.map((c) => c.photo_url)],
     [ownerPhotos, communityPhotos]
   )
-  const showAddTile = communityPhotosAvailable && !!user && spot.visibility === 'public'
+  const showAddTile = communityPhotosAvailable && spot.visibility === 'public'
   const showSatSlide = hasCoords
 
   // Single source of truth for every slide in the cover/thumbnail/lightbox.
@@ -494,28 +494,13 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
     dragging.current = false
   }
 
-  // ── Document-level tap logger for Add Photos button ───────────
-  useEffect(() => {
-    if (!showAddTile) return
-    const listener = (e) => {
-      const btn = addPhotoButtonRef.current
-      if (!btn) return
-      const r = btn.getBoundingClientRect()
-      const cx = r.left + r.width / 2
-      const cy = r.top + r.height / 2
-      const tx = e.changedTouches?.[0]?.clientX ?? 0
-      const ty = e.changedTouches?.[0]?.clientY ?? 0
-      const dist = Math.sqrt((tx - cx) ** 2 + (ty - cy) ** 2)
-      if (dist > 40) return
-      const hit = document.elementFromPoint(tx, ty)
-      dbg('doc_touchend_near_add_button', {
-        tapX: tx, tapY: ty, btnRect: { left: r.left, top: r.top, width: r.width, height: r.height },
-        hitTag: hit?.tagName, hitId: hit?.id, hitClass: hit?.className,
-      })
-    }
-    document.addEventListener('touchend', listener, { capture: true, passive: true })
-    return () => document.removeEventListener('touchend', listener, { capture: true })
-  }, [showAddTile])
+  const handleAddTileChange = (e) => {
+    const files = Array.from(e.target.files || [])
+    dbg('add_tile_files_selected', { count: files.length, spotId: spot.id })
+    if (!files.length) return
+    setAddPhotoFiles(files)
+    e.target.value = ''
+  }
 
   // ── Lightbox touch (swipe + pinch zoom) ───────────────────────
   const onLbTouchStart = (e) => {
@@ -1264,20 +1249,25 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
                 return null
               })}
               {showAddTile && (
-                <button
+                <div
                   ref={addPhotoButtonRef}
-                  type="button"
-                  onTouchStart={() => dbg('add_button_touchstart')}
-                  onTouchEnd={() => dbg('add_button_touchend')}
-                  onPointerDown={() => dbg('add_button_pointerdown')}
-                  onClick={() => { dbg('add_button_click'); dbg('sheet_open_requested'); setShowAddCommunityPhoto(true) }}
-                  style={{ flexShrink: 0, height: 52, aspectRatio: '4 / 3', borderRadius: 6, border: '2px solid #d4785a', background: 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', boxSizing: 'border-box', padding: 0, touchAction: 'manipulation' }}
+                  style={{ flexShrink: 0, height: 52, aspectRatio: '4 / 3', borderRadius: 6, border: '2px solid #d4785a', background: 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', boxSizing: 'border-box', padding: 0, position: 'relative', overflow: 'hidden', cursor: 'pointer' }}
+                  {...(!user ? { onClick: () => onGoProfile?.() } : {})}
                 >
-                  <svg viewBox="0 0 24 24" fill="none" stroke="#d4785a" strokeWidth="1.03" strokeLinecap="round" width="28" height="28">
-                    <circle cx="12" cy="12" r="9" />
-                    <path d="M12 8v8M8 12h8" />
+                  <svg viewBox="0 0 24 24" aria-hidden="true" width="28" height="28" style={{ pointerEvents: 'none' }}>
+                    <circle cx="12" cy="12" r="11" fill="#d4785a" />
+                    <path d="M12 7v10M7 12h10" stroke="#FDF8F0" strokeWidth="2" strokeLinecap="round" />
                   </svg>
-                </button>
+                  {user && (
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, fontSize: '16px', cursor: 'pointer' }}
+                      onChange={handleAddTileChange}
+                    />
+                  )}
+                </div>
               )}
             </div>
           </div>
@@ -2001,19 +1991,19 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
         </div>,
         document.body
       )}
-      {showAddCommunityPhoto && communityPhotosAvailable && user && (() => { dbg('sheet_rendered'); return null })()}
-      {showAddCommunityPhoto && communityPhotosAvailable && user && (
+      {addPhotoFiles !== null && communityPhotosAvailable && user && (
         <CommunityPhotoModal
           spot={spot}
           user={user}
           isAdmin={isAdmin}
+          initialFiles={addPhotoFiles}
           onAdded={(urls) => {
             setCommunityPhotos(prev => [...prev, ...urls.map(photo_url => ({ photo_url }))])
-            setShowAddCommunityPhoto(false)
+            setAddPhotoFiles(null)
             setCommunityPhotoToast(`${urls.length === 1 ? 'Photo' : `${urls.length} photos`} added!`)
             setTimeout(() => setCommunityPhotoToast(''), 2500)
           }}
-          onClose={() => setShowAddCommunityPhoto(false)}
+          onClose={() => setAddPhotoFiles(null)}
         />
       )}
       {communityPhotoToast ? (

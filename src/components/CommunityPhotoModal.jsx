@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react'
+import { useState, useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { supabase } from '../lib/supabase'
 import { compressImage } from '../utils/compressImage'
@@ -9,81 +9,85 @@ import { dbg } from '../lib/debugLog'
 const MAX_BYTES = 25 * 1024 * 1024
 const MAX_PHOTOS = 10
 
-export default function CommunityPhotoModal({ spot, user, isAdmin, onAdded, onClose }) {
-  const [selectedFiles, setSelectedFiles] = useState([])
-  const [previews, setPreviews] = useState([])
+export default function CommunityPhotoModal({ spot, user, isAdmin, onAdded, onClose, initialFiles }) {
+  const [selectedFiles, setSelectedFiles] = useState(() =>
+    initialFiles ? Array.from(initialFiles).slice(0, MAX_PHOTOS) : []
+  )
+  const [previews, setPreviews] = useState(() =>
+    initialFiles ? Array.from(initialFiles).slice(0, MAX_PHOTOS).map(f => URL.createObjectURL(f)) : []
+  )
   const [uploading, setUploading] = useState(false)
   const [progress, setProgress] = useState('')
-  const [debugLog, setDebugLog] = useState([])
-  const [error, setError] = useState('')
-  const fileRef = useRef()
+  const [error, setError] = useState(() =>
+    initialFiles && initialFiles.length > MAX_PHOTOS
+      ? `Only the first ${MAX_PHOTOS} photos were selected.`
+      : ''
+  )
 
-  const log = (msg, detail = {}) => {
-    if (isAdmin) setDebugLog(prev => [...prev, `${new Date().toISOString().slice(11, 23)} ${msg}`])
-    dbg(`modal_${msg.replace(/\s+/g, '_').replace(/[^a-z0-9_]/gi, '')}`, { msg, ...detail })
-  }
+  useEffect(() => {
+    dbg('community_photo_modal_open', { count: selectedFiles.length, spotId: spot.id })
+    return () => { previews.forEach(u => { try { URL.revokeObjectURL(u) } catch {} }) }
+  }, [])
 
-  const handleFileChange = (e) => {
-    const files = Array.from(e.target.files || [])
-    log('files_selected', { count: files.length })
-    if (!files.length) return
-    let batch = files
-    if (batch.length > MAX_PHOTOS) {
-      batch = batch.slice(0, MAX_PHOTOS)
-      setError(`Only the first ${MAX_PHOTOS} photos were selected.`)
-    } else {
-      setError('')
-    }
-    setSelectedFiles(batch)
-    setPreviews(batch.map(f => URL.createObjectURL(f)))
+  const handleRemove = (idx) => {
+    try { URL.revokeObjectURL(previews[idx]) } catch {}
+    setSelectedFiles(prev => prev.filter((_, i) => i !== idx))
+    setPreviews(prev => prev.filter((_, i) => i !== idx))
+    dbg('photo_removed', { idx })
   }
 
   const handleUpload = async () => {
     if (!selectedFiles.length) return
     setUploading(true)
+    setError('')
+    dbg('upload_start', { count: selectedFiles.length, spotId: spot.id })
 
     const addedUrls = []
     for (let idx = 0; idx < selectedFiles.length; idx++) {
       const file = selectedFiles[idx]
       setProgress(`Uploading ${idx + 1} of ${selectedFiles.length}…`)
-      log(`start_${idx + 1}`, { name: file.name, sizeKB: (file.size / 1024).toFixed(0), type: file.type })
+      dbg(`upload_${idx + 1}_start`, { name: file.name, sizeKB: (file.size / 1024).toFixed(0), type: file.type })
+
       if (file.size > MAX_BYTES) {
         setError(`${file.name} is too large. Max 25 MB.`)
-        log(`error_too_large_${idx + 1}`)
+        dbg(`upload_${idx + 1}_too_large`)
         continue
       }
+
       let compressed
       try {
-        log(`compressing_${idx + 1}`)
+        dbg(`upload_${idx + 1}_compressing`)
         compressed = await compressImage(file, 1200)
-        log(`compressed_${idx + 1}`, { sizeKB: (compressed.size / 1024).toFixed(0) })
+        dbg(`upload_${idx + 1}_compressed`, { sizeKB: (compressed.size / 1024).toFixed(0) })
       } catch (err) {
         setError(err.message || `${file.name} could not be processed.`)
-        log(`compress_error_${idx + 1}`, { err: err.message })
+        dbg(`upload_${idx + 1}_compress_error`, { err: err.message })
         continue
       }
+
       const path = `spots/${Date.now()}-${Math.random().toString(36).slice(2)}.jpg`
-      log(`uploading_storage_${idx + 1}`)
+      dbg(`upload_${idx + 1}_storage_start`)
       const { error: upErr } = await supabase.storage
         .from('spot-photos')
         .upload(path, compressed, { contentType: 'image/jpeg' })
       if (upErr) {
         setError('Upload failed. Try again.')
-        log(`storage_error_${idx + 1}`, { err: upErr.message })
+        dbg(`upload_${idx + 1}_storage_error`, { err: upErr.message })
         continue
       }
-      log(`storage_ok_${idx + 1}`)
+      dbg(`upload_${idx + 1}_storage_ok`)
+
       const { data: { publicUrl } } = supabase.storage.from('spot-photos').getPublicUrl(path)
 
-      log(`moderation_check_${idx + 1}`)
+      dbg(`upload_${idx + 1}_mod_check`)
       const { safe } = await checkPhotosSafe([publicUrl])
       if (!safe) {
         await supabase.storage.from('spot-photos').remove([path])
         setError('That photo was flagged and could not be added.')
-        log(`mod_flagged_${idx + 1}`)
+        dbg(`upload_${idx + 1}_mod_flagged`)
         continue
       }
-      log(`mod_ok_inserting_${idx + 1}`)
+      dbg(`upload_${idx + 1}_mod_ok`)
 
       const { data, error: dbErr } = await supabase
         .from('spot_community_photos')
@@ -94,10 +98,10 @@ export default function CommunityPhotoModal({ spot, user, isAdmin, onAdded, onCl
         console.error('[CommunityPhotoModal] insert failed:', dbErr)
         await supabase.storage.from('spot-photos').remove([path])
         setError('Could not save your photo. Try again.')
-        log(`db_error_${idx + 1}`, { err: dbErr?.message })
+        dbg(`upload_${idx + 1}_db_error`, { err: dbErr?.message })
         continue
       }
-      log(`done_${idx + 1}`, { id: data.id })
+      dbg(`upload_${idx + 1}_done`, { id: data.id })
       addedUrls.push(publicUrl)
     }
 
@@ -114,10 +118,8 @@ export default function CommunityPhotoModal({ spot, user, isAdmin, onAdded, onCl
 
     setUploading(false)
     setProgress('')
-    log('finished', { added: addedUrls.length, of: selectedFiles.length })
-    if (addedUrls.length > 0) {
-      onAdded(addedUrls)
-    }
+    dbg('upload_finished', { added: addedUrls.length, of: selectedFiles.length })
+    if (addedUrls.length > 0) onAdded(addedUrls)
   }
 
   return createPortal(
@@ -128,60 +130,51 @@ export default function CommunityPhotoModal({ spot, user, isAdmin, onAdded, onCl
       <div style={{ width: '100%', background: '#FDF8F0', borderRadius: '14px 14px 0 0', padding: '20px 20px calc(env(safe-area-inset-bottom) + 28px)', maxWidth: 480, margin: '0 auto' }}>
         <div style={{ width: 36, height: 4, borderRadius: 2, background: '#D0C4B8', margin: '0 auto 18px' }} />
         <div style={{ fontSize: 15, fontWeight: 900, color: 'var(--text-primary)', letterSpacing: '1px', textTransform: 'uppercase', textAlign: 'center', marginBottom: 6 }}>Add Photos</div>
-        <div style={{ fontSize: 11, color: 'var(--text-muted)', textAlign: 'center', marginBottom: 20 }}>Share your photos of {spot.title} with the community. Up to {MAX_PHOTOS} photos.</div>
+        <div style={{ fontSize: 11, color: 'var(--text-muted)', textAlign: 'center', marginBottom: 20 }}>
+          Share your photos of {spot.title} with the community. Up to {MAX_PHOTOS} photos.
+        </div>
 
         {error && <div style={{ fontSize: 11, color: '#e07070', fontWeight: 700, textAlign: 'center', marginBottom: 12 }}>{error}</div>}
         {uploading && progress && <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700, textAlign: 'center', marginBottom: 12 }}>{progress}</div>}
-        {isAdmin && debugLog.length > 0 && (
-          <div style={{ background: '#f0ebe3', border: '1px solid #EAD8C8', borderRadius: 6, padding: '8px 10px', marginBottom: 12, maxHeight: 120, overflowY: 'auto' }}>
-            {debugLog.map((line, i) => (
-              <div key={i} style={{ fontSize: 9, fontFamily: 'monospace', color: '#3D4454', lineHeight: 1.6 }}>{line}</div>
-            ))}
-          </div>
-        )}
 
         {previews.length > 0 && (
-          <div style={{ display: 'flex', gap: 8, overflowX: 'auto', marginBottom: 16, padding: '0 2px' }}>
+          <div style={{ display: 'flex', gap: 8, overflowX: 'auto', marginBottom: 16, padding: '8px 2px' }}>
             {previews.map((src, i) => (
-              <img key={i} src={src} alt="" style={{ height: 72, width: 72, objectFit: 'cover', borderRadius: 6, flexShrink: 0 }} />
+              <div key={i} style={{ position: 'relative', flexShrink: 0 }}>
+                <img src={src} alt="" style={{ height: 72, width: 72, objectFit: 'cover', borderRadius: 6, display: 'block' }} />
+                {!uploading && (
+                  <button
+                    type="button"
+                    onClick={() => handleRemove(i)}
+                    style={{ position: 'absolute', top: -6, right: -6, width: 20, height: 20, borderRadius: '50%', background: '#3D4454', border: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', padding: 0 }}
+                  >
+                    <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
+                      <path d="M2 2l6 6M8 2l-6 6" stroke="#FDF8F0" strokeWidth="1.5" strokeLinecap="round" />
+                    </svg>
+                  </button>
+                )}
+              </div>
             ))}
           </div>
         )}
 
-        <input
-          ref={fileRef}
-          type="file"
-          accept="image/*"
-          multiple
-          hidden
-          onChange={handleFileChange}
-          disabled={uploading}
-        />
-        <button
-          type="button"
-          className="btn-salmon"
-          disabled={uploading}
-          onClick={() => { log('picker_opened'); fileRef.current.click() }}
-          style={{ width: '100%', display: 'block', textAlign: 'center', opacity: uploading ? 0.6 : 1, marginBottom: selectedFiles.length ? 10 : 0 }}
-        >
-          {selectedFiles.length ? `Change Photos (${selectedFiles.length} selected)` : 'Choose Photos'}
-        </button>
         {selectedFiles.length > 0 && (
           <button
             type="button"
             className="btn-salmon"
             disabled={uploading}
             onClick={handleUpload}
-            style={{ width: '100%', display: 'block', textAlign: 'center', opacity: uploading ? 0.6 : 1 }}
+            style={{ width: '100%', display: 'block', textAlign: 'center', opacity: uploading ? 0.6 : 1, marginBottom: 10 }}
           >
             {uploading ? (progress || 'Uploading…') : `Upload ${selectedFiles.length} Photo${selectedFiles.length > 1 ? 's' : ''}`}
           </button>
         )}
+
         <button
           type="button"
           onClick={onClose}
           disabled={uploading}
-          style={{ width: '100%', marginTop: 10, background: 'transparent', border: 'none', fontSize: 12, color: 'var(--text-muted)', fontWeight: 700, cursor: uploading ? 'default' : 'pointer', padding: '8px 0', opacity: uploading ? 0.5 : 1 }}
+          style={{ width: '100%', background: 'transparent', border: 'none', fontSize: 12, color: 'var(--text-muted)', fontWeight: 700, cursor: uploading ? 'default' : 'pointer', padding: '8px 0', opacity: uploading ? 0.5 : 1 }}
         >
           Cancel
         </button>

@@ -932,6 +932,7 @@ export default function App() {
                   onSearch={openSearch}
                   onAddSpot={openAdd}
                   onGoProfile={goToProfile}
+                  onSpotsTab={() => handleTabChange('spots')}
                 />
               </div>
             )}
@@ -1090,6 +1091,7 @@ export default function App() {
                   onSearch={openSearch}
                   onAddSpot={openAdd}
                   onGoProfile={goToProfile}
+                  onSpotsTab={() => handleTabChange('spots')}
                 />
               </div>
             </>
