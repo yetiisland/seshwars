@@ -278,14 +278,11 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
   const allSlides = useMemo(() => {
     const slides = photos.map((url) => ({ type: 'photo', url }))
     if (showSatSlide) slides.push({ type: 'satellite' })
-    if (showAddTile) slides.push({ type: 'upload' })
     return slides
-  }, [photos, showSatSlide, showAddTile])
+  }, [photos, showSatSlide])
 
   const totalSlides = allSlides.length
   const satSlideIndex = allSlides.findIndex(s => s.type === 'satellite')
-  const uploadTileIndex = allSlides.findIndex(s => s.type === 'upload')
-  const uploadTileFirst = uploadTileIndex === 0
 
   // Keep localCoverCrop in sync with spot.cover_crop from the server.
   // A hero-crop save writes through to the cache, so this effect also
@@ -460,13 +457,6 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
     const wasTap = !dragging.current && Math.abs(dragX) < 8
     const currentSlide = allSlides[photoIndex]
     if (wasTap && currentSlide) {
-      if (currentSlide.type === 'upload') {
-        if (user) setShowAddCommunityPhoto(true)
-        setDragX(0)
-        touchStartX.current = null
-        dragging.current = false
-        return
-      }
       const now = Date.now()
       const isDoubleTap = now - lastTapTimeRef.current < 300
       lastTapTimeRef.current = now
@@ -1036,7 +1026,6 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
             // the desktop path; onPhotoTouchEnd still handles the mobile tap
             // (and swipe) gesture unchanged.
             const currentSlide = allSlides[photoIndex]
-            if (currentSlide?.type === 'upload') { if (user) setShowAddCommunityPhoto(true); return }
             if (currentSlide) {
               setLightboxIndex(photoIndex)
               resetLbZoom()
@@ -1073,24 +1062,6 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
                     </div>
                   )
                 }
-                if (slide.type === 'upload') {
-                  return (
-                    <div
-                      key="upload"
-                      onClick={e => { e.stopPropagation(); if (user) setShowAddCommunityPhoto(true) }}
-                      style={{ position: 'absolute', inset: 0, transform: translateX, transition, willChange: 'transform', background: '#2a2a2a', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 10, cursor: 'pointer' }}
-                    >
-                      <svg width="32" height="32" viewBox="0 0 24 24" fill="none">
-                        <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" stroke="#FDF8F0" strokeWidth="1.5" strokeLinejoin="round" />
-                        <circle cx="12" cy="13" r="4" stroke="#FDF8F0" strokeWidth="1.5" />
-                      </svg>
-                      <div style={{ fontSize: 14, fontWeight: 700, color: '#FDF8F0', textAlign: 'center', padding: '0 24px', lineHeight: 1.4 }}>Got Photos Of This Spot?</div>
-                      <div style={{ background: 'transparent', border: '1.5px solid #FDF8F0', borderRadius: 6, padding: '7px 18px', fontSize: 11, fontWeight: 700, color: '#FDF8F0', letterSpacing: 0.5, textTransform: 'uppercase' }}>
-                        Upload Photos
-                      </div>
-                    </div>
-                  )
-                }
                 return null
               })}
             </>
@@ -1100,10 +1071,8 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
             </>
           )}
 
-          {/* Gradient overlay — hidden on the upload tile (dark bg, no gradient needed) */}
-          {photoIndex !== uploadTileIndex && (
-            <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to bottom, rgba(0,0,0,0.28) 0%, transparent 40%, rgba(20,28,20,0.85) 100%)', pointerEvents: 'none' }} />
-          )}
+          {/* Gradient overlay */}
+          <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to bottom, rgba(0,0,0,0.28) 0%, transparent 40%, rgba(20,28,20,0.85) 100%)', pointerEvents: 'none' }} />
 
           {/* Top-left: type + bust badges */}
           <div style={{ position: 'absolute', top: 10, left: 12, zIndex: LAYERS.PAGE_CONTENT + 10, display: 'flex', gap: 4, alignItems: 'center' }}>
@@ -1244,9 +1213,9 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
         </div>
 
         {/* ── [FLAG] Thumbnail strip ────────────────────────── */}
-        {isPreviewOn() && allSlides.length > 1 && (
+        {isPreviewOn() && (allSlides.length > 1 || showAddTile) && (
           <div style={{ background: '#FDF8F0', paddingTop: 8, paddingBottom: 4, overflowX: 'auto', scrollbarWidth: 'none' }}>
-            <div style={{ display: 'flex', gap: 4, justifyContent: 'center', padding: '0 14px', width: 'fit-content', minWidth: '100%', boxSizing: 'border-box' }}>
+            <div style={{ display: 'flex', gap: 4, alignItems: 'center', justifyContent: 'center', padding: '0 14px', width: 'fit-content', minWidth: '100%', boxSizing: 'border-box' }}>
               {allSlides.map((slide, i) => {
                 const active = i === photoIndex
                 const border = active ? '2px solid #d4785a' : '2px solid transparent'
@@ -1271,19 +1240,19 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
                     </div>
                   )
                 }
-                if (slide.type === 'upload') {
-                  return (
-                    <div key="upload-thumb" onClick={() => { setPhotoIndex(i); setShowAddCommunityPhoto(true) }}
-                      style={{ flexShrink: 0, height: 52, aspectRatio: '4 / 3', borderRadius: 6, background: '#3D4454', border, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', boxSizing: 'border-box' }}>
-                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
-                        <circle cx="12" cy="12" r="3" stroke="#FDF8F0" strokeWidth="1.4" />
-                        <path d="M9 3H7L5 6H3C2 6 1 7 1 8V18C1 19 2 20 3 20H21C22 20 23 19 23 18V8C23 7 22 6 21 6H19L17 3H9Z" stroke="#FDF8F0" strokeWidth="1.4" strokeLinejoin="round" />
-                      </svg>
-                    </div>
-                  )
-                }
                 return null
               })}
+              {showAddTile && (
+                <div
+                  onClick={() => setShowAddCommunityPhoto(true)}
+                  style={{ flexShrink: 0, width: 52, height: 52, borderRadius: '50%', background: '#d4785a', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
+                >
+                  <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+                    <line x1="10" y1="4" x2="10" y2="16" stroke="#fff" strokeWidth="2" strokeLinecap="round" />
+                    <line x1="4" y1="10" x2="16" y2="10" stroke="#fff" strokeWidth="2" strokeLinecap="round" />
+                  </svg>
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -1407,11 +1376,8 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
             </div>
           )}
 
-          {/* Spot Credit — directly under the publisher card. Non-admin
-              sees nothing at all when the spot has no credit (no empty
-              row, no spacing); admin always sees this row so there's a
-              way in to add one. */}
-          {spot.credit_url && (
+          {/* Spot Credit — shown here only in legacy mode; under preview flag it moves inside the About card */}
+          {!isPreviewOn() && spot.credit_url && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 12 }}>
               <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>Spot Credit:</span>
               <span
@@ -1469,6 +1435,17 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
           {isPreviewOn() ? (
             <div style={{ background: '#fff', border: '1px solid #EAD8C8', borderRadius: 10, padding: '12px 14px', marginBottom: 14, marginTop: 16 }}>
               <div className="section-label" style={{ marginBottom: 6 }}>About This Spot</div>
+              {spot.credit_url && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
+                  <span style={{ fontSize: 11, color: '#000', fontWeight: 700 }}>Spot Credit:</span>
+                  <span
+                    onClick={() => window.open(spot.credit_url, '_blank')}
+                    style={{ fontSize: 11, color: '#d4785a', fontWeight: 700, cursor: 'pointer', textDecoration: 'underline', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                  >
+                    {deriveCreditLabel(spot.credit_name, spot.credit_url)}
+                  </span>
+                </div>
+              )}
               <div style={{ fontSize: 12, color: 'var(--text-primary)', lineHeight: 1.6 }}>
                 {spot.description || 'No description added.'}
               </div>
@@ -1491,7 +1468,7 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
                 style={{ flex: 1, padding: '11px 12px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
               >
                 <TrickListIcon color="#fff" size={14} filled />
-                Trick List
+                My Trick List
               </button>
               <button
                 onClick={() => { if (!user) { onGoProfile?.(); return } clipsSectionRef.current?.openUpload() }}
@@ -1951,23 +1928,6 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
                     )}
                     <div style={{ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -100%)', pointerEvents: 'none' }}>
                       <SpotPin {...getSpotPinColors(spot)} />
-                    </div>
-                  </div>
-                )
-              }
-              if (slide.type === 'upload') {
-                return (
-                  <div key="lb-upload"
-                    onClick={e => { e.stopPropagation(); setLightboxOpen(false); setShowAddCommunityPhoto(true) }}
-                    style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 10, transform: translateX, transition: trans, willChange: 'transform', background: '#2a2a2a', cursor: 'pointer' }}
-                  >
-                    <svg width="40" height="40" viewBox="0 0 24 24" fill="none">
-                      <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" stroke="#FDF8F0" strokeWidth="1.5" strokeLinejoin="round" />
-                      <circle cx="12" cy="13" r="4" stroke="#FDF8F0" strokeWidth="1.5" />
-                    </svg>
-                    <div style={{ fontSize: 16, fontWeight: 700, color: '#FDF8F0', textAlign: 'center', padding: '0 32px', lineHeight: 1.4 }}>Got Photos Of This Spot?</div>
-                    <div style={{ background: 'transparent', border: '1.5px solid #FDF8F0', borderRadius: 6, padding: '8px 20px', fontSize: 12, fontWeight: 700, color: '#FDF8F0', letterSpacing: 0.5, textTransform: 'uppercase' }}>
-                      Upload Photos
                     </div>
                   </div>
                 )

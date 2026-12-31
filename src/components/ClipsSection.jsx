@@ -7,6 +7,7 @@ import AddedByCard from './AddedByCard'
 import AddFriendButton from './AddFriendButton'
 import CommentsSection from './CommentsSection'
 import { LAYERS } from '../lib/layers'
+import { isPreviewOn } from '../lib/featureFlags'
 
 function relativeTime(ts) {
   const diff = Math.floor((Date.now() - new Date(ts).getTime()) / 1000)
@@ -93,6 +94,7 @@ const ClipsSection = forwardRef(function ClipsSection({ spotId, user, onGoProfil
   const [clipLikesAvailable, setClipLikesAvailable] = useState(false)
   const [showCommentSheet, setShowCommentSheet] = useState(false)
   const [clipCommentCount, setClipCommentCount] = useState(0)
+  const [clipCountsMap, setClipCountsMap] = useState({})
   const photoFileRef = useRef(null)
   const lbTouchStartY = useRef(null)
   const lbTouchStartX = useRef(null)
@@ -108,6 +110,24 @@ const ClipsSection = forwardRef(function ClipsSection({ spotId, user, onGoProfil
     if (!data) return
     const profileMap = await fetchProfiles(data.map(c => c.user_id))
     setClips(data.map(c => ({ ...c, profile: profileMap[c.user_id] || null })))
+
+    if (isPreviewOn() && data.length > 0) {
+      const clipIds = data.map(c => c.id)
+      const countsMap = {}
+      const { data: commentRows } = await supabase.from('spot_comments').select('clip_id').in('clip_id', clipIds)
+      for (const row of (commentRows || [])) {
+        if (!countsMap[row.clip_id]) countsMap[row.clip_id] = { likes: 0, comments: 0 }
+        countsMap[row.clip_id].comments++
+      }
+      const { data: likeRows, error: likeErr } = await supabase.from('clip_likes').select('clip_id').in('clip_id', clipIds)
+      if (!likeErr) {
+        for (const row of (likeRows || [])) {
+          if (!countsMap[row.clip_id]) countsMap[row.clip_id] = { likes: 0, comments: 0 }
+          countsMap[row.clip_id].likes++
+        }
+      }
+      setClipCountsMap(countsMap)
+    }
   }, [spotId, isAdmin])
 
   useEffect(() => { loadClips() }, [loadClips])
@@ -365,13 +385,17 @@ const ClipsSection = forwardRef(function ClipsSection({ spotId, user, onGoProfil
             {clips.map(clip => {
               const thumb = getThumbnail(clip)
               const uname = clip.profile?.username || clip.profile?.first_name || 'Anonymous'
+              const preview = isPreviewOn()
+              const counts = preview ? (clipCountsMap[clip.id] || { likes: 0, comments: 0 }) : null
+              const W = preview ? 187 : 140
+              const H = preview ? 133 : 100
               return (
-                <div key={clip.id} style={{ flexShrink: 0, width: 140, display: 'flex', flexDirection: 'column' }}>
+                <div key={clip.id} style={{ flexShrink: 0, width: W, display: 'flex', flexDirection: 'column', ...(preview ? { background: '#fff', border: '1px solid #EAD8C8', borderRadius: 10, padding: 8, boxSizing: 'border-box' } : {}) }}>
                   <div
                     onClick={() => { const i = clips.indexOf(clip); setActiveClip(clip); setActiveIndex(i); setVideoError(false) }}
-                    style={{ width: 140, height: 100, borderRadius: 8, overflow: 'hidden', background: (!thumb && extractInstagramId(clip.url)) ? 'linear-gradient(135deg, #833ab4 0%, #fd1d1d 50%, #fcb045 100%)' : '#2a352a', position: 'relative', cursor: 'pointer' }}
+                    style={{ width: '100%', height: H, borderRadius: preview ? 6 : 8, overflow: 'hidden', background: (!thumb && extractInstagramId(clip.url)) ? 'linear-gradient(135deg, #833ab4 0%, #fd1d1d 50%, #fcb045 100%)' : '#2a352a', position: 'relative', cursor: 'pointer' }}
                   >
-                    {thumb && <img src={thumb} alt="" width="140" height="100" loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />}
+                    {thumb && <img src={thumb} alt="" width={W} height={H} loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />}
                     {!thumb && extractInstagramId(clip.url) && (
                       <iframe
                         src={getEmbedUrl(clip)}
@@ -397,10 +421,28 @@ const ClipsSection = forwardRef(function ClipsSection({ spotId, user, onGoProfil
                       </div>
                     )}
                   </div>
-                  {clip.title && (
-                    <div style={{ fontSize: 10, fontWeight: 700, color: '#2a1e14', fontFamily: 'Barlow, sans-serif', padding: '6px 2px 0', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{clip.title}</div>
+                  {preview ? (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '6px 2px 2px' }}>
+                      {clip.title && <div style={{ flex: 1, fontSize: 10, fontWeight: 700, color: '#2a1e14', fontFamily: 'Barlow, sans-serif', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{clip.title}</div>}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                        {(counts.likes > 0) && (
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                            <svg width="10" height="10" viewBox="0 0 24 24" fill="#d4785a"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" /></svg>
+                            <span style={{ fontSize: 9, fontWeight: 700, color: '#2a1e14', fontFamily: 'Barlow, sans-serif' }}>{counts.likes}</span>
+                          </div>
+                        )}
+                        {(counts.comments > 0) && (
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                            <svg width="10" height="10" viewBox="0 0 24 24" fill="none"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" stroke="#3D4454" strokeWidth="1.8" strokeLinejoin="round" /></svg>
+                            <span style={{ fontSize: 9, fontWeight: 700, color: '#2a1e14', fontFamily: 'Barlow, sans-serif' }}>{counts.comments}</span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ) : (
+                    clip.title && <div style={{ fontSize: 10, fontWeight: 700, color: '#2a1e14', fontFamily: 'Barlow, sans-serif', padding: '6px 2px 0', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{clip.title}</div>
                   )}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '6px 2px 2px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 5, padding: preview ? '4px 2px 0' : '6px 2px 2px' }}>
                     <InitialsAvatar profile={clip.profile} size={20} ring="0 0 0 1px #EAD8C8" />
                     <span style={{ fontSize: 10, fontWeight: 700, color: '#2a1e14', fontFamily: 'Barlow, sans-serif', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>@{uname}</span>
                     <span style={{ fontSize: 9, color: '#b0a090', fontWeight: 600, fontFamily: 'Barlow, sans-serif', flexShrink: 0 }}>{relativeTime(clip.created_at)}</span>
@@ -745,34 +787,36 @@ const ClipsSection = forwardRef(function ClipsSection({ spotId, user, onGoProfil
             </div>
           )}
 
-          {/* Bottom: title + heart + comment */}
+          {/* Bottom: title (left) + heart + comment (right) on same row */}
           <div
-            style={{ padding: '8px 20px', paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 16px)', display: 'flex', flexDirection: 'column', gap: 8 }}
+            style={{ padding: '8px 20px', paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 16px)', display: 'flex', flexDirection: 'column', gap: 4 }}
             onClick={e => e.stopPropagation()}
           >
-            {activeClip.title && <div style={{ fontSize: 15, fontWeight: 700, color: '#fff', lineHeight: 1.3 }}>{activeClip.title}</div>}
-            {clipDeleteError && <div style={{ fontSize: 11, color: '#e07070', fontWeight: 700 }}>{clipDeleteError}</div>}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
-              {/* Heart */}
-              {clipLikesAvailable && (
-                <div onClick={handleClipLike} style={{ display: 'flex', alignItems: 'center', gap: 5, cursor: 'pointer' }}>
-                  <svg width="22" height="22" viewBox="0 0 24 24" fill={clipLikedByMe ? '#d4785a' : 'none'}>
-                    <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" stroke="#d4785a" strokeWidth="1.6" />
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              {activeClip.title && <div style={{ flex: 1, fontSize: 15, fontWeight: 700, color: '#fff', lineHeight: 1.3 }}>{activeClip.title}</div>}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexShrink: 0 }}>
+                {/* Heart */}
+                {clipLikesAvailable && (
+                  <div onClick={handleClipLike} style={{ display: 'flex', alignItems: 'center', gap: 5, cursor: 'pointer' }}>
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill={clipLikedByMe ? '#d4785a' : 'none'}>
+                      <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" stroke="#d4785a" strokeWidth="1.6" />
+                    </svg>
+                    {clipLikeCount > 0 && <span style={{ fontSize: 13, fontWeight: 700, color: '#fff' }}>{clipLikeCount}</span>}
+                  </div>
+                )}
+                {/* Comment bubble */}
+                <div
+                  onClick={() => setShowCommentSheet(true)}
+                  style={{ display: 'flex', alignItems: 'center', gap: 5, cursor: 'pointer' }}
+                >
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+                    <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" stroke="rgba(255,255,255,0.7)" strokeWidth="1.6" strokeLinejoin="round" />
                   </svg>
-                  {clipLikeCount > 0 && <span style={{ fontSize: 13, fontWeight: 700, color: '#fff' }}>{clipLikeCount}</span>}
+                  {clipCommentCount > 0 && <span style={{ fontSize: 13, fontWeight: 700, color: '#fff' }}>{clipCommentCount}</span>}
                 </div>
-              )}
-              {/* Comment bubble */}
-              <div
-                onClick={() => setShowCommentSheet(true)}
-                style={{ display: 'flex', alignItems: 'center', gap: 5, cursor: 'pointer' }}
-              >
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
-                  <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" stroke="rgba(255,255,255,0.7)" strokeWidth="1.6" strokeLinejoin="round" />
-                </svg>
-                {clipCommentCount > 0 && <span style={{ fontSize: 13, fontWeight: 700, color: '#fff' }}>{clipCommentCount}</span>}
               </div>
             </div>
+            {clipDeleteError && <div style={{ fontSize: 11, color: '#e07070', fontWeight: 700 }}>{clipDeleteError}</div>}
           </div>
 
           {/* Comment sheet — slides up over the lightbox */}
@@ -782,7 +826,7 @@ const ClipsSection = forwardRef(function ClipsSection({ spotId, user, onGoProfil
               onClick={() => setShowCommentSheet(false)}
             >
               <div
-                style={{ background: '#FDF8F0', borderRadius: '16px 16px 0 0', maxHeight: '75vh', overflowY: 'auto', padding: '8px 0 0' }}
+                style={{ background: '#FDF8F0', borderRadius: '16px 16px 0 0', maxHeight: '75vh', overflowY: 'auto', padding: '8px 16px 0' }}
                 onClick={e => e.stopPropagation()}
               >
                 <div style={{ width: 36, height: 4, borderRadius: 2, background: '#d4c4b8', margin: '0 auto 12px' }} />

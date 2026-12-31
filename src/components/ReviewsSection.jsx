@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { supabase } from '../lib/supabase'
 import InitialsAvatar from './InitialsAvatar'
 import { LAYERS } from '../lib/layers'
+import { isPreviewOn } from '../lib/featureFlags'
 
 function relativeTime(ts) {
   const diff = Math.floor((Date.now() - new Date(ts).getTime()) / 1000)
@@ -66,11 +67,50 @@ export default function ReviewsSection({ spotId, user, sectionRef, onStatsChange
   const [submitError, setSubmitError] = useState('')
   const [localAvg, setLocalAvg] = useState(null)
   const [localCount, setLocalCount] = useState(0)
+  const [showEditSheet, setShowEditSheet] = useState(false)
+  const [editSheetClosing, setEditSheetClosing] = useState(false)
+  const [editSheetRating, setEditSheetRating] = useState(0)
+  const [editSheetComment, setEditSheetComment] = useState('')
 
   const closeDeleteModal = () => {
     setDeleteModalClosing(true)
     setDeleteError('')
     setTimeout(() => { setDeleteModalClosing(false); setShowDeleteModal(false); setPendingDeleteId(null) }, 180)
+  }
+
+  const closeEditSheet = () => {
+    setEditSheetClosing(true)
+    setTimeout(() => { setEditSheetClosing(false); setShowEditSheet(false) }, 180)
+  }
+
+  const handleEditSheetSave = async () => {
+    if (!editSheetRating || submitting) return
+    const { data: { user: cu }, error: authErr } = await supabase.auth.getUser()
+    if (authErr || !cu) return
+    setSubmitting(true)
+    setSubmitError('')
+    const profileMap = await fetchProfiles([cu.id])
+    const { data, error } = await supabase
+      .from('spot_reviews')
+      .upsert({ spot_id: spotId, user_id: cu.id, rating: editSheetRating, comment: editSheetComment.trim() || null }, { onConflict: 'spot_id,user_id' })
+      .select().single()
+    setSubmitting(false)
+    if (!error && data) {
+      const withProfile = { ...data, profile: profileMap[cu.id] || null }
+      setMyReviewId(data.id)
+      setMyRating(data.rating)
+      setMyComment(data.comment || '')
+      const all = [withProfile, ...reviews.filter(r => r.user_id !== cu.id)]
+      setReviews(all)
+      const avg = all.reduce((a, r) => a + r.rating, 0) / all.length
+      const rounded = parseFloat(avg.toFixed(1))
+      setLocalAvg(rounded)
+      setLocalCount(all.length)
+      onStatsChange?.(rounded, all.length)
+      closeEditSheet()
+    } else {
+      setSubmitError('Could not save your rating. Try again.')
+    }
   }
 
   const loadReviews = useCallback(async () => {
@@ -166,11 +206,11 @@ export default function ReviewsSection({ spotId, user, sectionRef, onStatsChange
       {!noDivider && <div className="divider" />}
       <div className="section-label">Rate The Spot</div>
 
-      {user ? (
+      {user && !(isPreviewOn() && myReviewId) ? (
         <div style={{ marginBottom: 16 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
             <StarRow value={myRating} onChange={setMyRating} size={28} />
-            {localAvg != null && localCount > 0 && (
+            {localAvg != null && localCount > 0 && !isPreviewOn() && (
               <div style={{ flexShrink: 0, background: '#fff', border: '1px solid #EAD8C8', borderRadius: 6, padding: '5px 8px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
                   <svg width="11" height="11" viewBox="0 0 24 24" fill="none">
@@ -189,7 +229,7 @@ export default function ReviewsSection({ spotId, user, sectionRef, onStatsChange
               placeholder="Add a written review (optional)…"
               rows={2}
               style={{
-                width: '100%', resize: 'none', border: '1px solid #C8CAD4', borderRadius: 6,
+                width: '100%', resize: 'none', border: isPreviewOn() ? '1px solid #EAD8C8' : '1px solid #C8CAD4', borderRadius: 6,
                 padding: '8px 10px', fontSize: 16, fontFamily: 'Barlow, sans-serif',
                 color: 'var(--text-primary)', background: '#FFFFFF', outline: 'none',
                 lineHeight: 1.5, boxSizing: 'border-box', marginBottom: 10,
@@ -227,15 +267,64 @@ export default function ReviewsSection({ spotId, user, sectionRef, onStatsChange
                     <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 5, lineHeight: 1.4, overflowWrap: 'break-word' }}>{review.comment}</div>
                   )}
                 </div>
-                {isOwn && (
+                {isOwn && (isPreviewOn() ? (
+                  <div
+                    onClick={() => { setEditSheetRating(review.rating); setEditSheetComment(review.comment || ''); setShowEditSheet(true) }}
+                    style={{ cursor: 'pointer', flexShrink: 0, alignSelf: 'flex-start', padding: '1px 2px' }}
+                  >
+                    <svg width="13" height="13" viewBox="0 0 14 14" fill="none">
+                      <path d="M9.5 2L12 4.5L5 11.5H2.5V9L9.5 2Z" stroke="#C8CAD4" strokeWidth="1.3" strokeLinejoin="round" />
+                    </svg>
+                  </div>
+                ) : (
                   <span onClick={() => { setDeleteError(''); setPendingDeleteId(review.id); setShowDeleteModal(true) }} style={{ fontSize: 13, color: '#C8CAD4', fontWeight: 700, cursor: 'pointer', flexShrink: 0, alignSelf: 'flex-start' }}>
                     ×
                   </span>
-                )}
+                ))}
               </div>
             )
           })}
         </div>
+      )}
+
+      {(showEditSheet || editSheetClosing) && createPortal(
+        <div className="modal-overlay" onClick={closeEditSheet} style={{ zIndex: LAYERS.CONFIRM }}>
+          <div className="modal-sheet" onClick={e => e.stopPropagation()} style={editSheetClosing ? { animation: 'slideOutDown 0.18s ease-in forwards' } : undefined}>
+            <div className="modal-handle" />
+            <div style={{ padding: '4px 16px 10px', fontSize: 18, fontWeight: 900, color: 'var(--text-primary)', textTransform: 'uppercase', letterSpacing: 0.5 }}>Edit Rating</div>
+            <div style={{ padding: '0 16px 16px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <StarRow value={editSheetRating} onChange={setEditSheetRating} size={28} />
+              <textarea
+                value={editSheetComment}
+                onChange={e => setEditSheetComment(e.target.value)}
+                placeholder="Add a written review (optional)…"
+                rows={2}
+                style={{
+                  width: '100%', resize: 'none', border: '1px solid #EAD8C8', borderRadius: 6,
+                  padding: '8px 10px', fontSize: 16, fontFamily: 'Barlow, sans-serif',
+                  color: 'var(--text-primary)', background: '#FFFFFF', outline: 'none',
+                  lineHeight: 1.5, boxSizing: 'border-box',
+                }}
+              />
+              {submitError && <div style={{ fontSize: 11, color: '#e07070', fontWeight: 700 }}>{submitError}</div>}
+              <button
+                onClick={handleEditSheetSave}
+                disabled={!editSheetRating || submitting}
+                style={{ width: '100%', padding: 13, borderRadius: 6, background: editSheetRating ? '#d4785a' : '#C8CAD4', border: 'none', color: '#fff', fontSize: 12, fontWeight: 700, letterSpacing: 1, textTransform: 'uppercase', cursor: editSheetRating ? 'pointer' : 'default', fontFamily: 'Barlow, sans-serif' }}
+              >
+                {submitting ? 'Saving…' : 'Save'}
+              </button>
+              <button onClick={closeEditSheet} style={{ width: '100%', padding: 13, borderRadius: 6, background: 'transparent', border: '1px solid #d4785a', color: '#d4785a', fontSize: 12, fontWeight: 700, letterSpacing: 1, textTransform: 'uppercase', cursor: 'pointer', fontFamily: 'Barlow, sans-serif' }}>Cancel</button>
+              <button
+                onClick={() => { closeEditSheet(); setDeleteError(''); setPendingDeleteId(myReviewId); setShowDeleteModal(true) }}
+                style={{ width: '100%', padding: 13, borderRadius: 6, background: 'transparent', border: '1px solid #d4785a', color: '#d4785a', fontSize: 12, fontWeight: 700, letterSpacing: 1, textTransform: 'uppercase', cursor: 'pointer', fontFamily: 'Barlow, sans-serif' }}
+              >
+                Delete Rating
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
       )}
 
       {(showDeleteModal || deleteModalClosing) && createPortal(

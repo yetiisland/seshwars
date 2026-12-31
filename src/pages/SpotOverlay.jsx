@@ -23,7 +23,6 @@ export default function SpotOverlay({ slug, user, saved, hiddenIds, unhideSpot, 
   const stateSpot = location.state?.spot?.title ? location.state.spot : null
   const [spot, setSpot] = useState(stateSpot)
   const [loading, setLoading] = useState(!stateSpot)
-  const [showSettingsSheet, setShowSettingsSheet] = useState(false)
   const spotDetailRef = useRef(null)
 
   // Always fetches, even when stateSpot already gives us something to paint
@@ -160,14 +159,18 @@ export default function SpotOverlay({ slug, user, saved, hiddenIds, unhideSpot, 
           </span>
         </div>
         {isPreviewOn() ? (
-          <div style={{ display: 'flex', gap: 6, flexShrink: 0, marginLeft: 'auto', position: 'relative', zIndex: 1 }}>
-            <div
-              onClick={() => setShowSettingsSheet(true)}
-              style={{ width: 32, height: 32, borderRadius: 6, border: '1.5px solid #d4785a', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
-            >
-              <SettingsIcon color="#d4785a" size={16} />
+          (isOwner || isAdmin) ? (
+            <div style={{ display: 'flex', gap: 6, flexShrink: 0, marginLeft: 'auto', position: 'relative', zIndex: 1 }}>
+              <div
+                onClick={() => spotDetailRef.current?.handleEditClick()}
+                style={{ width: 32, height: 32, borderRadius: 6, border: '1.5px solid #d4785a', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
+              >
+                <SettingsIcon color="#d4785a" size={16} />
+              </div>
             </div>
-          </div>
+          ) : (
+            <div style={{ width: 32 }} />
+          )
         ) : (
           (isOwner || isAdmin) ? (
             <div
@@ -209,25 +212,6 @@ export default function SpotOverlay({ slug, user, saved, hiddenIds, unhideSpot, 
       </div>
 
       <OpenInAppSheet spot={spot} onHeight={onSheetPad} />
-
-      {/* [FLAG] Settings sheet */}
-      {showSettingsSheet && createPortal(
-        <div className="modal-overlay" onClick={() => setShowSettingsSheet(false)}>
-          <div className="modal-sheet" onClick={e => e.stopPropagation()}>
-            <div className="modal-handle" />
-            {(isOwner || isAdmin) && (
-              <div
-                className="modal-row"
-                onClick={() => { setShowSettingsSheet(false); spotDetailRef.current?.handleEditClick() }}
-              >
-                <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-primary)' }}>Edit Spot</div>
-              </div>
-            )}
-            <div className="modal-cancel" onClick={() => setShowSettingsSheet(false)}>Cancel</div>
-          </div>
-        </div>,
-        document.body
-      )}
     </div>
   )
 }

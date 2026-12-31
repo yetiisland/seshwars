@@ -411,17 +411,17 @@ export function SunIcon({ color = '#c8a020' }) {
 
 export function HomeIcon({ color = '#ffffff', size = 22, filled = false }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 48 48" fill="none">
+    <svg width={size * 0.83} height={size} viewBox="-1.5 -1.5 23 27" fill="none">
       {filled ? (
         <path
-          d="M7 20.4 24 7l17 13.4V38a3 3 0 0 1-3 3h-8.4v-11.2a2 2 0 0 0-2-2h-7.2a2 2 0 0 0-2 2v11.2H10A3 3 0 0 1 7 38z"
+          d="M3.5 10.2 12 3.5l8.5 6.7V19a1.5 1.5 0 0 1-1.5 1.5h-4.2v-5.6a1 1 0 0 0-1-1h-3.6a1 1 0 0 0-1 1v5.6H5A1.5 1.5 0 0 1 3.5 19z"
           fill={color}
         />
       ) : (
         <path
-          d="M7 20.4 24 7l17 13.4V38a3 3 0 0 1-3 3h-8.4v-11.2a2 2 0 0 0-2-2h-7.2a2 2 0 0 0-2 2v11.2H10A3 3 0 0 1 7 38z"
+          d="M3.5 10.2 12 3.5l8.5 6.7V19a1.5 1.5 0 0 1-1.5 1.5h-4.2v-5.6a1 1 0 0 0-1-1h-3.6a1 1 0 0 0-1 1v5.6H5A1.5 1.5 0 0 1 3.5 19z"
           stroke={color}
-          strokeWidth="5.33"
+          strokeWidth="3"
           strokeLinecap="round"
           strokeLinejoin="round"
           fill="none"
