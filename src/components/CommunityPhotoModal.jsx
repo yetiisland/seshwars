@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase'
 import { compressImage } from '../utils/compressImage'
 import { checkPhotosSafe } from '../utils/moderation'
 import { LAYERS } from '../lib/layers'
+import { dbg } from '../lib/debugLog'
 
 const MAX_BYTES = 25 * 1024 * 1024
 const MAX_PHOTOS = 10
@@ -15,17 +16,18 @@ export default function CommunityPhotoModal({ spot, user, isAdmin, onAdded, onCl
   const [error, setError] = useState('')
   const fileRef = useRef()
 
-  const dbg = (msg) => {
-    if (!isAdmin) return
-    setDebugLog(prev => [...prev, `${new Date().toISOString().slice(11, 23)} ${msg}`])
+  const log = (msg, detail = {}) => {
+    if (isAdmin) setDebugLog(prev => [...prev, `${new Date().toISOString().slice(11, 23)} ${msg}`])
+    dbg(`modal_${msg.replace(/\s+/g, '_').replace(/[^a-z0-9_]/gi, '')}`, { msg, ...detail })
   }
 
   const handleFiles = async (e) => {
-    let files = Array.from(e.target.files)
-    dbg(`files selected: ${files.length}`)
+    const files = Array.from(e.target.files)
+    log('files_selected', { count: files.length, types: files.map(f => f.type), sizes: files.map(f => f.size) })
     if (!files.length) return
-    if (files.length > MAX_PHOTOS) {
-      files = files.slice(0, MAX_PHOTOS)
+    let batch = files
+    if (batch.length > MAX_PHOTOS) {
+      batch = batch.slice(0, MAX_PHOTOS)
       setError(`Only the first ${MAX_PHOTOS} photos were selected.`)
     } else {
       setError('')
@@ -33,47 +35,47 @@ export default function CommunityPhotoModal({ spot, user, isAdmin, onAdded, onCl
     setUploading(true)
 
     const addedUrls = []
-    for (let idx = 0; idx < files.length; idx++) {
-      const file = files[idx]
-      setProgress(`Uploading ${idx + 1} of ${files.length}…`)
-      dbg(`[${idx + 1}/${files.length}] start — ${file.name} ${(file.size / 1024).toFixed(0)}KB`)
+    for (let idx = 0; idx < batch.length; idx++) {
+      const file = batch[idx]
+      setProgress(`Uploading ${idx + 1} of ${batch.length}…`)
+      log(`start_${idx + 1}`, { name: file.name, sizeKB: (file.size / 1024).toFixed(0), type: file.type })
       if (file.size > MAX_BYTES) {
         setError(`${file.name} is too large. Max 25 MB.`)
-        dbg(`[${idx + 1}] ERROR: too large`)
+        log(`error_too_large_${idx + 1}`)
         continue
       }
       let compressed
       try {
-        dbg(`[${idx + 1}] compressing…`)
+        log(`compressing_${idx + 1}`)
         compressed = await compressImage(file, 1200)
-        dbg(`[${idx + 1}] compressed: ${(compressed.size / 1024).toFixed(0)}KB`)
+        log(`compressed_${idx + 1}`, { sizeKB: (compressed.size / 1024).toFixed(0) })
       } catch (err) {
         setError(err.message || `${file.name} could not be processed.`)
-        dbg(`[${idx + 1}] compress ERROR: ${err.message}`)
+        log(`compress_error_${idx + 1}`, { err: err.message })
         continue
       }
       const path = `spots/${Date.now()}-${Math.random().toString(36).slice(2)}.jpg`
-      dbg(`[${idx + 1}] uploading to storage…`)
+      log(`uploading_storage_${idx + 1}`)
       const { error: upErr } = await supabase.storage
         .from('spot-photos')
         .upload(path, compressed, { contentType: 'image/jpeg' })
       if (upErr) {
         setError('Upload failed. Try again.')
-        dbg(`[${idx + 1}] storage ERROR: ${upErr.message}`)
+        log(`storage_error_${idx + 1}`, { err: upErr.message })
         continue
       }
-      dbg(`[${idx + 1}] storage OK`)
+      log(`storage_ok_${idx + 1}`)
       const { data: { publicUrl } } = supabase.storage.from('spot-photos').getPublicUrl(path)
 
-      dbg(`[${idx + 1}] moderation check…`)
+      log(`moderation_check_${idx + 1}`)
       const { safe } = await checkPhotosSafe([publicUrl])
       if (!safe) {
         await supabase.storage.from('spot-photos').remove([path])
         setError('That photo was flagged and could not be added.')
-        dbg(`[${idx + 1}] mod FLAGGED`)
+        log(`mod_flagged_${idx + 1}`)
         continue
       }
-      dbg(`[${idx + 1}] mod OK — inserting row…`)
+      log(`mod_ok_inserting_${idx + 1}`)
 
       const { data, error: dbErr } = await supabase
         .from('spot_community_photos')
@@ -84,16 +86,16 @@ export default function CommunityPhotoModal({ spot, user, isAdmin, onAdded, onCl
         console.error('[CommunityPhotoModal] insert failed:', dbErr)
         await supabase.storage.from('spot-photos').remove([path])
         setError('Could not save your photo. Try again.')
-        dbg(`[${idx + 1}] DB ERROR: ${dbErr?.message}`)
+        log(`db_error_${idx + 1}`, { err: dbErr?.message })
         continue
       }
-      dbg(`[${idx + 1}] DONE — id ${data.id}`)
+      log(`done_${idx + 1}`, { id: data.id })
       addedUrls.push(publicUrl)
     }
 
     setUploading(false)
     setProgress('')
-    dbg(`finished — added ${addedUrls.length} of ${files.length}`)
+    log('finished', { added: addedUrls.length, of: batch.length })
     if (addedUrls.length > 0) {
       onAdded(addedUrls)
     }
@@ -133,7 +135,7 @@ export default function CommunityPhotoModal({ spot, user, isAdmin, onAdded, onCl
           htmlFor={uploading ? undefined : 'sw-community-photo-input'}
           className="btn-salmon"
           style={{ width: '100%', display: 'block', textAlign: 'center', cursor: uploading ? 'default' : 'pointer', opacity: uploading ? 0.6 : 1 }}
-          onClick={() => dbg('picker opened')}
+          onClick={() => log('picker_opened')}
         >
           {uploading ? progress || 'Uploading…' : 'Choose Photos'}
         </label>

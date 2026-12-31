@@ -39,6 +39,7 @@ import { coverCropStyle } from '../lib/coverCrop'
 import { PIN_ANCHOR } from '../lib/pinConfig'
 import { isPreviewOn } from '../lib/featureFlags'
 import CommunityPhotoModal from '../components/CommunityPhotoModal'
+import { dbg } from '../lib/debugLog'
 
 const MAPBOX_TOKEN = import.meta.env.VITE_MAPBOX_TOKEN
 const MAX_PHOTO_BYTES = 25 * 1024 * 1024
@@ -169,6 +170,19 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
   const [communityPhotosAvailable, setCommunityPhotosAvailable] = useState(false)
   const [showAddCommunityPhoto, setShowAddCommunityPhoto] = useState(false)
   const [communityPhotoToast, setCommunityPhotoToast] = useState('')
+  const addPhotoButtonRef = useRef()
+
+  // Log unhandled errors from this page
+  useEffect(() => {
+    const onErr = (e) => dbg('window_error', { message: e.message, source: e.filename, line: e.lineno })
+    const onUnhandled = (e) => dbg('unhandled_rejection', { reason: String(e.reason) })
+    window.addEventListener('error', onErr)
+    window.addEventListener('unhandledrejection', onUnhandled)
+    return () => {
+      window.removeEventListener('error', onErr)
+      window.removeEventListener('unhandledrejection', onUnhandled)
+    }
+  }, [])
 
   // ── Likes (Part 4 [FLAG]) ─────────────────────────────────────
   const [likeCount, setLikeCount] = useState(0)
@@ -476,6 +490,29 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
     touchStartX.current = null
     dragging.current = false
   }
+
+  // ── Document-level tap logger for Add Photos button ───────────
+  useEffect(() => {
+    if (!showAddTile) return
+    const listener = (e) => {
+      const btn = addPhotoButtonRef.current
+      if (!btn) return
+      const r = btn.getBoundingClientRect()
+      const cx = r.left + r.width / 2
+      const cy = r.top + r.height / 2
+      const tx = e.changedTouches?.[0]?.clientX ?? 0
+      const ty = e.changedTouches?.[0]?.clientY ?? 0
+      const dist = Math.sqrt((tx - cx) ** 2 + (ty - cy) ** 2)
+      if (dist > 40) return
+      const hit = document.elementFromPoint(tx, ty)
+      dbg('doc_touchend_near_add_button', {
+        tapX: tx, tapY: ty, btnRect: { left: r.left, top: r.top, width: r.width, height: r.height },
+        hitTag: hit?.tagName, hitId: hit?.id, hitClass: hit?.className,
+      })
+    }
+    document.addEventListener('touchend', listener, { capture: true, passive: true })
+    return () => document.removeEventListener('touchend', listener, { capture: true })
+  }, [showAddTile])
 
   // ── Lightbox touch (swipe + pinch zoom) ───────────────────────
   const onLbTouchStart = (e) => {
@@ -996,14 +1033,14 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
                         friendshipId: row?.id ?? prev?.friendshipId,
                         isRequester: row ? row.requester_id === user.id : prev?.isRequester,
                       }))}
-                      labels={{ add: 'Follow +', accept: 'Follow Back +', pending: 'Requested', accepted: 'Friends' }}
+                      labels={{ add: 'Follow', accept: 'Follow Back', pending: 'Requested', accepted: 'Friends' }}
                     />
                   ) : (
                     <div
                       onClick={() => onGoProfile?.()}
                       style={{ flexShrink: 0, background: '#d4785a', border: 'none', borderRadius: 6, padding: '5px 12px', cursor: 'pointer', display: 'flex', alignItems: 'center' }}
                     >
-                      <span style={{ fontSize: 10, fontWeight: 700, color: '#fff', letterSpacing: 0.5, textTransform: 'uppercase', lineHeight: 1 }}>Follow +</span>
+                      <span style={{ fontSize: 10, fontWeight: 700, color: '#fff', letterSpacing: 0.5, textTransform: 'uppercase', lineHeight: 1 }}>Follow</span>
                     </div>
                   )
                 )}
@@ -1214,7 +1251,7 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
 
         {/* ── [FLAG] Thumbnail strip ────────────────────────── */}
         {isPreviewOn() && (allSlides.length > 1 || showAddTile) && (
-          <div style={{ background: '#FDF8F0', paddingTop: 8, paddingBottom: 4, overflowX: 'auto', scrollbarWidth: 'none' }}>
+          <div style={{ background: '#FDF8F0', paddingTop: 8, paddingBottom: 4, overflowX: 'auto', scrollbarWidth: 'none', touchAction: 'pan-x' }}>
             <div style={{ display: 'flex', gap: 4, alignItems: 'center', justifyContent: 'flex-start', padding: '0 14px', width: 'fit-content', minWidth: '100%', boxSizing: 'border-box' }}>
               {allSlides.map((slide, i) => {
                 const active = i === photoIndex
@@ -1243,15 +1280,20 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
                 return null
               })}
               {showAddTile && (
-                <div
-                  onClick={() => setShowAddCommunityPhoto(true)}
-                  style={{ flexShrink: 0, height: 52, aspectRatio: '4 / 3', borderRadius: 6, border: '2px solid #d4785a', background: 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', boxSizing: 'border-box' }}
+                <button
+                  ref={addPhotoButtonRef}
+                  type="button"
+                  onTouchStart={() => dbg('add_button_touchstart')}
+                  onTouchEnd={() => dbg('add_button_touchend')}
+                  onPointerDown={() => dbg('add_button_pointerdown')}
+                  onClick={() => { dbg('add_button_click'); dbg('sheet_open_requested'); setShowAddCommunityPhoto(true) }}
+                  style={{ flexShrink: 0, height: 52, aspectRatio: '4 / 3', borderRadius: 6, border: '2px solid #d4785a', background: 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', boxSizing: 'border-box', padding: 0, touchAction: 'manipulation' }}
                 >
                   <svg viewBox="0 0 24 24" fill="none" stroke="#d4785a" strokeWidth="2" strokeLinecap="round" width="28" height="28">
                     <circle cx="12" cy="12" r="9" />
                     <path d="M12 8v8M8 12h8" />
                   </svg>
-                </div>
+                </button>
               )}
             </div>
           </div>
@@ -1306,13 +1348,13 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, alignItems: 'center', marginBottom: 8 }}>
               {[...(spot.features || []), ...(spot.lighting && spot.lighting !== 'Lights' ? [spot.lighting] : [])].map(f => <span key={f} className="tag">{f}</span>)}
               {isPreviewOn() && (
-                <div style={{ marginLeft: 'auto', display: 'flex', gap: 10, alignItems: 'center', flexShrink: 0 }}>
+                <div style={{ marginLeft: 'auto', display: 'flex', gap: 16, alignItems: 'center', flexShrink: 0 }}>
                   {likesAvailable && (
                     <div onClick={handleLike} style={{ display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}>
                       <svg width="28" height="28" viewBox="0 0 24 24" fill={likedByMe ? '#d4785a' : 'none'}>
                         <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" stroke="#d4785a" strokeWidth="1.6" />
                       </svg>
-                      <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-primary)', minWidth: 24, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{likeCount}</span>
+                      <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-primary)', minWidth: 24, textAlign: 'left', fontVariantNumeric: 'tabular-nums' }}>{likeCount}</span>
                     </div>
                   )}
                   <div
@@ -1322,7 +1364,7 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
                     <svg width="28" height="28" viewBox="0 0 24 24" fill="none">
                       <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" stroke="#3D4454" strokeWidth="1.6" strokeLinejoin="round" />
                     </svg>
-                    <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-primary)' }}>{commentCount}</span>
+                    <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-primary)', minWidth: 24, textAlign: 'left', fontVariantNumeric: 'tabular-nums' }}>{commentCount}</span>
                   </div>
                   {avgRating != null && reviewCount > 0 && (
                     <div style={{ background: '#FFFFFF', border: '1px solid #EAD8C8', borderRadius: 6, padding: '5px 8px' }}>
@@ -2085,6 +2127,7 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
         </div>,
         document.body
       )}
+      {showAddCommunityPhoto && communityPhotosAvailable && user && (() => { dbg('sheet_rendered'); return null })()}
       {showAddCommunityPhoto && communityPhotosAvailable && user && (
         <CommunityPhotoModal
           spot={spot}

@@ -255,7 +255,7 @@ export default function HomeFeed({ isActive, user, friendIds, userLocation, onSp
                               isRequester: row ? row.requester_id === user.id : prev[item.userId]?.isRequester,
                             },
                           }))}
-                          labels={{ add: 'Follow +', accept: 'Follow Back +', pending: 'Requested', accepted: 'Friends' }}
+                          labels={{ add: 'Follow', accept: 'Follow Back', pending: 'Requested', accepted: 'Friends' }}
                         />
                       </div>
                     )}

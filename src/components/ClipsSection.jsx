@@ -640,7 +640,7 @@ const ClipsSection = forwardRef(function ClipsSection({ spotId, user, onGoProfil
                     friendshipId: row?.id ?? prev?.friendshipId,
                     isRequester: row ? row.requester_id === user.id : prev?.isRequester,
                   }))}
-                  labels={{ add: 'Follow +', accept: 'Follow Back +', pending: 'Requested', accepted: 'Friends' }}
+                  labels={{ add: 'Follow', accept: 'Follow Back', pending: 'Requested', accepted: 'Friends' }}
                 />
               )}
             </div>

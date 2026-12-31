@@ -411,9 +411,13 @@ export function SunIcon({ color = '#c8a020' }) {
 
 export function HomeIcon({ color = '#ffffff', size = 22, filled = false }) {
   const clipId = useId()
+  // House path bounds: x=[3.5,20.5], y=[3.5,20.5]. ViewBox "2 2 20 20"
+  // fits tightly with 1.5px padding — same padding as MapPinIcon uses.
+  // strokeWidth 2.61 gives the same visual px weight as MapPinIcon's
+  // strokeWidth 3 at its scale: 2.61*(29.88/20) ≈ 3*(29.88/23) ≈ 3.9px.
   const housePath = "M3.5 10.2 12 3.5l8.5 6.7V19a1.5 1.5 0 0 1-1.5 1.5h-4.2v-5.6a1 1 0 0 0-1-1h-3.6a1 1 0 0 0-1 1v5.6H5A1.5 1.5 0 0 1 3.5 19z"
   return (
-    <svg width={size * 0.83} height={size} viewBox="-1.5 -1.5 23 27" fill="none">
+    <svg width={size * 0.83} height={size} viewBox="2 2 20 20" fill="none">
       {filled ? (
         <path d={housePath} fill={color} />
       ) : (
@@ -426,7 +430,7 @@ export function HomeIcon({ color = '#ffffff', size = 22, filled = false }) {
           <path
             d={housePath}
             stroke={color}
-            strokeWidth="3"
+            strokeWidth="2.61"
             strokeLinecap="round"
             strokeLinejoin="round"
             fill="none"
