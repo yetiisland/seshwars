@@ -5,7 +5,7 @@ const MAPBOX_TOKEN = import.meta.env.VITE_MAPBOX_TOKEN
 // API's own max of 19. Shared here so every static-map image in the app
 // (spot page location, spot page/card no-photo cover) renders at the same
 // zoom.
-export const STATIC_MAP_ZOOM = Math.min(15 + 1 + 0.585, 19)
+export const STATIC_MAP_ZOOM = Math.min(15 + 1 + 1.585, 19)
 
 // The Static Images API requires width/height <= 1280 (before the @2x
 // multiplier).

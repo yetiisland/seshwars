@@ -26,7 +26,7 @@ function StarRow({ value, onChange, size = 28 }) {
   return (
     <div style={{ display: 'flex', gap: 8 }}>
       {[1, 2, 3, 4, 5].map(s => (
-        <div key={s} onClick={() => onChange(s)} style={{ cursor: 'pointer', padding: '2px 0' }}>
+        <div key={s} onClick={onChange ? () => onChange(s) : undefined} style={{ cursor: onChange ? 'pointer' : 'default', padding: '2px 0' }}>
           <svg width={size} height={size} viewBox="0 0 24 24" fill="none">
             {s <= value
               ? <path d="M12 2L14.5 9.5H22.5L16.1 13.9L18.5 21.5L12 17.2L5.5 21.5L7.9 13.9L1.5 9.5H9.5Z" fill="#d4785a" />
@@ -206,7 +206,11 @@ export default function ReviewsSection({ spotId, user, sectionRef, onStatsChange
       {!noDivider && <div className="divider" />}
       <div className="section-label">Rate The Spot</div>
 
-      {user && !(isPreviewOn() && myReviewId) ? (
+      {isPreviewOn() && user && myReviewId ? (
+        <div style={{ marginBottom: 16 }}>
+          <StarRow value={myRating} onChange={null} size={28} />
+        </div>
+      ) : user ? (
         <div style={{ marginBottom: 16 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
             <StarRow value={myRating} onChange={setMyRating} size={28} />

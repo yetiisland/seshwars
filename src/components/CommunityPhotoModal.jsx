@@ -8,14 +8,21 @@ import { LAYERS } from '../lib/layers'
 const MAX_BYTES = 25 * 1024 * 1024
 const MAX_PHOTOS = 10
 
-export default function CommunityPhotoModal({ spot, user, onAdded, onClose }) {
+export default function CommunityPhotoModal({ spot, user, isAdmin, onAdded, onClose }) {
   const [uploading, setUploading] = useState(false)
   const [progress, setProgress] = useState('')
+  const [debugLog, setDebugLog] = useState([])
   const [error, setError] = useState('')
   const fileRef = useRef()
 
+  const dbg = (msg) => {
+    if (!isAdmin) return
+    setDebugLog(prev => [...prev, `${new Date().toISOString().slice(11, 23)} ${msg}`])
+  }
+
   const handleFiles = async (e) => {
     let files = Array.from(e.target.files)
+    dbg(`files selected: ${files.length}`)
     if (!files.length) return
     if (files.length > MAX_PHOTOS) {
       files = files.slice(0, MAX_PHOTOS)
@@ -29,33 +36,44 @@ export default function CommunityPhotoModal({ spot, user, onAdded, onClose }) {
     for (let idx = 0; idx < files.length; idx++) {
       const file = files[idx]
       setProgress(`Uploading ${idx + 1} of ${files.length}…`)
+      dbg(`[${idx + 1}/${files.length}] start — ${file.name} ${(file.size / 1024).toFixed(0)}KB`)
       if (file.size > MAX_BYTES) {
         setError(`${file.name} is too large. Max 25 MB.`)
+        dbg(`[${idx + 1}] ERROR: too large`)
         continue
       }
       let compressed
       try {
+        dbg(`[${idx + 1}] compressing…`)
         compressed = await compressImage(file, 1200)
+        dbg(`[${idx + 1}] compressed: ${(compressed.size / 1024).toFixed(0)}KB`)
       } catch (err) {
         setError(err.message || `${file.name} could not be processed.`)
+        dbg(`[${idx + 1}] compress ERROR: ${err.message}`)
         continue
       }
       const path = `spots/${Date.now()}-${Math.random().toString(36).slice(2)}.jpg`
+      dbg(`[${idx + 1}] uploading to storage…`)
       const { error: upErr } = await supabase.storage
         .from('spot-photos')
         .upload(path, compressed, { contentType: 'image/jpeg' })
       if (upErr) {
         setError('Upload failed. Try again.')
+        dbg(`[${idx + 1}] storage ERROR: ${upErr.message}`)
         continue
       }
+      dbg(`[${idx + 1}] storage OK`)
       const { data: { publicUrl } } = supabase.storage.from('spot-photos').getPublicUrl(path)
 
+      dbg(`[${idx + 1}] moderation check…`)
       const { safe } = await checkPhotosSafe([publicUrl])
       if (!safe) {
         await supabase.storage.from('spot-photos').remove([path])
         setError('That photo was flagged and could not be added.')
+        dbg(`[${idx + 1}] mod FLAGGED`)
         continue
       }
+      dbg(`[${idx + 1}] mod OK — inserting row…`)
 
       const { data, error: dbErr } = await supabase
         .from('spot_community_photos')
@@ -66,13 +84,16 @@ export default function CommunityPhotoModal({ spot, user, onAdded, onClose }) {
         console.error('[CommunityPhotoModal] insert failed:', dbErr)
         await supabase.storage.from('spot-photos').remove([path])
         setError('Could not save your photo. Try again.')
+        dbg(`[${idx + 1}] DB ERROR: ${dbErr?.message}`)
         continue
       }
+      dbg(`[${idx + 1}] DONE — id ${data.id}`)
       addedUrls.push(publicUrl)
     }
 
     setUploading(false)
     setProgress('')
+    dbg(`finished — added ${addedUrls.length} of ${files.length}`)
     if (addedUrls.length > 0) {
       onAdded(addedUrls)
     }
@@ -90,6 +111,13 @@ export default function CommunityPhotoModal({ spot, user, onAdded, onClose }) {
 
         {error && <div style={{ fontSize: 11, color: '#e07070', fontWeight: 700, textAlign: 'center', marginBottom: 12 }}>{error}</div>}
         {progress && <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700, textAlign: 'center', marginBottom: 12 }}>{progress}</div>}
+        {isAdmin && debugLog.length > 0 && (
+          <div style={{ background: '#f0ebe3', border: '1px solid #EAD8C8', borderRadius: 6, padding: '8px 10px', marginBottom: 12, maxHeight: 120, overflowY: 'auto' }}>
+            {debugLog.map((line, i) => (
+              <div key={i} style={{ fontSize: 9, fontFamily: 'monospace', color: '#3D4454', lineHeight: 1.6 }}>{line}</div>
+            ))}
+          </div>
+        )}
 
         <input
           id="sw-community-photo-input"
@@ -105,6 +133,7 @@ export default function CommunityPhotoModal({ spot, user, onAdded, onClose }) {
           htmlFor={uploading ? undefined : 'sw-community-photo-input'}
           className="btn-salmon"
           style={{ width: '100%', display: 'block', textAlign: 'center', cursor: uploading ? 'default' : 'pointer', opacity: uploading ? 0.6 : 1 }}
+          onClick={() => dbg('picker opened')}
         >
           {uploading ? progress || 'Uploading…' : 'Choose Photos'}
         </label>

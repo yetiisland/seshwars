@@ -1215,7 +1215,7 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
         {/* ── [FLAG] Thumbnail strip ────────────────────────── */}
         {isPreviewOn() && (allSlides.length > 1 || showAddTile) && (
           <div style={{ background: '#FDF8F0', paddingTop: 8, paddingBottom: 4, overflowX: 'auto', scrollbarWidth: 'none' }}>
-            <div style={{ display: 'flex', gap: 4, alignItems: 'center', justifyContent: 'center', padding: '0 14px', width: 'fit-content', minWidth: '100%', boxSizing: 'border-box' }}>
+            <div style={{ display: 'flex', gap: 4, alignItems: 'center', justifyContent: 'flex-start', padding: '0 14px', width: 'fit-content', minWidth: '100%', boxSizing: 'border-box' }}>
               {allSlides.map((slide, i) => {
                 const active = i === photoIndex
                 const border = active ? '2px solid #d4785a' : '2px solid transparent'
@@ -1245,11 +1245,11 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
               {showAddTile && (
                 <div
                   onClick={() => setShowAddCommunityPhoto(true)}
-                  style={{ flexShrink: 0, width: 52, height: 52, borderRadius: '50%', background: '#d4785a', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
+                  style={{ flexShrink: 0, height: 52, aspectRatio: '4 / 3', borderRadius: 6, border: '2px solid #d4785a', background: 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', boxSizing: 'border-box' }}
                 >
-                  <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
-                    <line x1="10" y1="4" x2="10" y2="16" stroke="#fff" strokeWidth="2" strokeLinecap="round" />
-                    <line x1="4" y1="10" x2="16" y2="10" stroke="#fff" strokeWidth="2" strokeLinecap="round" />
+                  <svg viewBox="0 0 24 24" fill="none" stroke="#d4785a" strokeWidth="2" strokeLinecap="round" width="28" height="28">
+                    <circle cx="12" cy="12" r="9" />
+                    <path d="M12 8v8M8 12h8" />
                   </svg>
                 </div>
               )}
@@ -1312,7 +1312,7 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
                       <svg width="28" height="28" viewBox="0 0 24 24" fill={likedByMe ? '#d4785a' : 'none'}>
                         <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" stroke="#d4785a" strokeWidth="1.6" />
                       </svg>
-                      <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-primary)' }}>{likeCount}</span>
+                      <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-primary)', minWidth: 24, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{likeCount}</span>
                     </div>
                   )}
                   <div
@@ -1435,8 +1435,11 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
           {isPreviewOn() ? (
             <div style={{ background: '#fff', border: '1px solid #EAD8C8', borderRadius: 10, padding: '12px 14px', marginBottom: 14, marginTop: 16 }}>
               <div className="section-label" style={{ marginBottom: 6 }}>About This Spot</div>
+              <div style={{ fontSize: 12, color: 'var(--text-primary)', lineHeight: 1.6 }}>
+                {spot.description || 'No description added.'}
+              </div>
               {spot.credit_url && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 8 }}>
                   <span style={{ fontSize: 11, color: '#000', fontWeight: 700 }}>Spot Credit:</span>
                   <span
                     onClick={() => window.open(spot.credit_url, '_blank')}
@@ -1446,9 +1449,6 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
                   </span>
                 </div>
               )}
-              <div style={{ fontSize: 12, color: 'var(--text-primary)', lineHeight: 1.6 }}>
-                {spot.description || 'No description added.'}
-              </div>
             </div>
           ) : (
             <>
@@ -2089,6 +2089,7 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
         <CommunityPhotoModal
           spot={spot}
           user={user}
+          isAdmin={isAdmin}
           onAdded={(urls) => {
             setCommunityPhotos(prev => [...prev, ...urls.map(photo_url => ({ photo_url }))])
             setShowAddCommunityPhoto(false)
