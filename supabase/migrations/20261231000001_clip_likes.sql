@@ -11,11 +11,14 @@ CREATE TABLE IF NOT EXISTS clip_likes (
 
 ALTER TABLE clip_likes ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY IF NOT EXISTS "clip_likes_select_public"
+DROP POLICY IF EXISTS "clip_likes_select_public" ON clip_likes;
+CREATE POLICY "clip_likes_select_public"
   ON clip_likes FOR SELECT USING (true);
 
-CREATE POLICY IF NOT EXISTS "clip_likes_insert_self"
+DROP POLICY IF EXISTS "clip_likes_insert_self" ON clip_likes;
+CREATE POLICY "clip_likes_insert_self"
   ON clip_likes FOR INSERT WITH CHECK (auth.uid() = user_id);
 
-CREATE POLICY IF NOT EXISTS "clip_likes_delete_self"
+DROP POLICY IF EXISTS "clip_likes_delete_self" ON clip_likes;
+CREATE POLICY "clip_likes_delete_self"
   ON clip_likes FOR DELETE USING (auth.uid() = user_id);
