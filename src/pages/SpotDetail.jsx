@@ -757,60 +757,65 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
     }
     setEditFieldErrors({})
     setEditSaving(true)
-    const originalPhotos = spot.photos || []
-    const newPhotos = editPhotos.filter(url => !originalPhotos.includes(url))
-    const photosChanged = editPhotos.length !== originalPhotos.length ||
-      editPhotos.some((url, i) => url !== originalPhotos[i])
-    let newModerationStatus = spot.moderation_status || 'approved'
-    if (newPhotos.length > 0) {
-      const results = await Promise.all(newPhotos.map(url => checkImageModeration(url)))
-      const allSafe = results.every(r => r.safe)
-      if (!allSafe) newModerationStatus = 'pending'
-    }
-    const currentType = editForm.type
-    const payload = {
-      title: editForm.title,
-      slug: spot.slug || slugify(editForm.title, Math.random().toString(36).slice(2, 6)),
-      type: currentType,
-      description: editForm.description,
-      address: editAddr.addressText,
-      latitude: editAddr.latitude,
-      longitude: editAddr.longitude,
-      photos: editPhotos,
-      cover_crop: editCoverCrop || null,
-      visibility: editForm.visibility || 'public',
-      is_multi_spot: editForm.is_multi_spot === 'Yes',
-    }
-    // is_multi_spot is excluded here — it needs the Yes/No -> boolean
-    // conversion already handled above, not the generic string/array
-    // assignment this loop does for every other type-scoped field.
-    SPOT_FIELDS.filter(f => f.showForTypes !== null && f.key !== 'is_multi_spot').forEach(field => {
-      if (field.showForTypes.includes(currentType)) {
-        payload[field.key] = field.type === 'multi'
-          ? (editForm[field.key] || [])
-          : (editForm[field.key] || null)
+    try {
+      const originalPhotos = spot.photos || []
+      const newPhotos = editPhotos.filter(url => !originalPhotos.includes(url))
+      const photosChanged = editPhotos.length !== originalPhotos.length ||
+        editPhotos.some((url, i) => url !== originalPhotos[i])
+      let newModerationStatus = spot.moderation_status || 'approved'
+      if (newPhotos.length > 0) {
+        const results = await Promise.all(newPhotos.map(url => checkImageModeration(url)))
+        const allSafe = results.every(r => r.safe)
+        if (!allSafe) newModerationStatus = 'pending'
       }
-    })
-    if (photosChanged) payload.moderation_status = newModerationStatus
-    // Only ever included for an admin's own save — a non-admin's payload
-    // never mentions credit_name/credit_url at all (a database trigger
-    // also enforces this server-side).
-    if (isAdmin) {
-      const trimmedCreditUrl = (editForm.credit_url || '').trim()
-      payload.credit_name = (editForm.credit_name || '').trim() || null
-      payload.credit_url = trimmedCreditUrl ? normalizeCreditUrl(trimmedCreditUrl) : null
+      const currentType = editForm.type
+      const payload = {
+        title: editForm.title,
+        slug: spot.slug || slugify(editForm.title, Math.random().toString(36).slice(2, 6)),
+        type: currentType,
+        description: editForm.description,
+        address: editAddr.addressText,
+        latitude: editAddr.latitude,
+        longitude: editAddr.longitude,
+        photos: editPhotos,
+        cover_crop: editCoverCrop || null,
+        visibility: editForm.visibility || 'public',
+        is_multi_spot: editForm.is_multi_spot === 'Yes',
+      }
+      // is_multi_spot is excluded here — it needs the Yes/No -> boolean
+      // conversion already handled above, not the generic string/array
+      // assignment this loop does for every other type-scoped field.
+      SPOT_FIELDS.filter(f => f.showForTypes !== null && f.key !== 'is_multi_spot').forEach(field => {
+        if (field.showForTypes.includes(currentType)) {
+          payload[field.key] = field.type === 'multi'
+            ? (editForm[field.key] || [])
+            : (editForm[field.key] || null)
+        }
+      })
+      if (photosChanged) payload.moderation_status = newModerationStatus
+      // Only ever included for an admin's own save — a non-admin's payload
+      // never mentions credit_name/credit_url at all (a database trigger
+      // also enforces this server-side).
+      if (isAdmin) {
+        const trimmedCreditUrl = (editForm.credit_url || '').trim()
+        payload.credit_name = (editForm.credit_name || '').trim() || null
+        payload.credit_url = trimmedCreditUrl ? normalizeCreditUrl(trimmedCreditUrl) : null
+      }
+      const { data, error } = await supabase.from('spots').update(payload).eq('id', spot.id).select()
+      if (error) { setEditSaveProblems([friendlySaveErrorMessage(error)]); return }
+      if (!data || data.length === 0) {
+        setEditSaveProblems(['Update failed. You may not have permission to edit this spot.'])
+        return
+      }
+      if (photosChanged) setModStatus(newModerationStatus)
+      mergeSpotIntoCache(data[0])
+      setShowEditForm(false)
+      onEditSuccess?.(data[0])
+    } catch (err) {
+      setEditSaveProblems([err?.message || 'Could not save. Please try again.'])
+    } finally {
+      setEditSaving(false)
     }
-    const { data, error } = await supabase.from('spots').update(payload).eq('id', spot.id).select()
-    setEditSaving(false)
-    if (error) { setEditSaveProblems([friendlySaveErrorMessage(error)]); return }
-    if (!data || data.length === 0) {
-      setEditSaveProblems(['Update failed. You may not have permission to edit this spot.'])
-      return
-    }
-    if (photosChanged) setModStatus(newModerationStatus)
-    mergeSpotIntoCache(data[0])
-    setShowEditForm(false)
-    onEditSuccess?.(data[0])
   }
 
   const handleReported = (reportType, customText) => {
@@ -1299,6 +1304,19 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
           </div>
         )}
 
+        {/* ── [FLAG] Add Photos text button ─────────────────── */}
+        {showAddTile && (
+          <div style={{ background: '#FDF8F0', display: 'flex', justifyContent: 'flex-end', paddingRight: 14, paddingTop: 6, paddingBottom: 2 }}>
+            <button
+              type="button"
+              onClick={() => setShowAddCommunityPhoto(true)}
+              style={{ background: 'none', border: '1.5px solid #d4785a', borderRadius: 6, color: '#d4785a', fontSize: 10, fontWeight: 700, letterSpacing: 0.5, textTransform: 'uppercase', padding: '5px 10px', cursor: 'pointer', touchAction: 'manipulation' }}
+            >
+              Add Photos
+            </button>
+          </div>
+        )}
+
         {/* ── Content ───────────────────────────────────────── */}
         <div style={{ padding: isPreviewOn() ? '4px 8px 0' : '16px 14px 0', background: '#FDF8F0' }}>
 
@@ -1348,13 +1366,13 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, alignItems: 'center', marginBottom: 8 }}>
               {[...(spot.features || []), ...(spot.lighting && spot.lighting !== 'Lights' ? [spot.lighting] : [])].map(f => <span key={f} className="tag">{f}</span>)}
               {isPreviewOn() && (
-                <div style={{ marginLeft: 'auto', display: 'flex', gap: 16, alignItems: 'center', flexShrink: 0 }}>
+                <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, alignItems: 'center', flexShrink: 0 }}>
                   {likesAvailable && (
                     <div onClick={handleLike} style={{ display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}>
                       <svg width="28" height="28" viewBox="0 0 24 24" fill={likedByMe ? '#d4785a' : 'none'}>
                         <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" stroke="#d4785a" strokeWidth="1.6" />
                       </svg>
-                      <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-primary)', minWidth: 24, textAlign: 'left', fontVariantNumeric: 'tabular-nums' }}>{likeCount}</span>
+                      <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-primary)', fontVariantNumeric: 'tabular-nums' }}>{likeCount}</span>
                     </div>
                   )}
                   <div
@@ -1364,7 +1382,7 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
                     <svg width="28" height="28" viewBox="0 0 24 24" fill="none">
                       <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" stroke="#3D4454" strokeWidth="1.6" strokeLinejoin="round" />
                     </svg>
-                    <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-primary)', minWidth: 24, textAlign: 'left', fontVariantNumeric: 'tabular-nums' }}>{commentCount}</span>
+                    <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-primary)', fontVariantNumeric: 'tabular-nums' }}>{commentCount}</span>
                   </div>
                   {avgRating != null && reviewCount > 0 && (
                     <div style={{ background: '#FFFFFF', border: '1px solid #EAD8C8', borderRadius: 6, padding: '5px 8px' }}>

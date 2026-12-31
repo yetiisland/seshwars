@@ -66,6 +66,18 @@ async function fetchFriendships(viewerUserId, targetUserIds) {
   return map
 }
 
+async function fetchSpotLikes(spotIds, userId) {
+  if (!spotIds.length) return {}
+  const { data } = await supabase.from('spot_likes').select('spot_id, user_id').in('spot_id', spotIds)
+  const result = {}
+  for (const id of spotIds) result[id] = { count: 0, likedByMe: false }
+  for (const row of (data || [])) {
+    if (result[row.spot_id]) result[row.spot_id].count++
+    if (row.user_id === userId) result[row.spot_id].likedByMe = true
+  }
+  return result
+}
+
 async function loadActivities({ friendIds, userLocation, radiusIndex, offset, limit }) {
   const radius = RADII[radiusIndex]
 
@@ -122,19 +134,24 @@ export default function HomeFeed({ isActive, user, friendIds, userLocation, onSp
   const [hasMore, setHasMore] = useState(true)
   const [profiles, setProfiles] = useState({})
   const [friendships, setFriendships] = useState({})
+  const [spotLikes, setSpotLikes] = useState({})
   const offsetRef = useRef(0)
   const radiusIndexRef = useRef(0)
+  const userLocationRef = useRef(userLocation)
+  const itemsRef = useRef([])
+  useEffect(() => { userLocationRef.current = userLocation }, [userLocation])
+  useEffect(() => { itemsRef.current = items }, [items])
 
   const load = useCallback(async (reset = false) => {
     if (reset) { setLoading(true); offsetRef.current = 0; radiusIndexRef.current = 0 }
     else setLoadingMore(true)
 
-    let allItems = reset ? [] : items
+    let allItems = reset ? [] : itemsRef.current
     let radiusIndex = reset ? 0 : radiusIndexRef.current
     let offset = reset ? 0 : offsetRef.current
 
     while (allItems.length < TARGET && radiusIndex < RADII.length) {
-      const batch = await loadActivities({ friendIds: friendIds || [], userLocation, radiusIndex, offset, limit: PAGE_SIZE })
+      const batch = await loadActivities({ friendIds: friendIds || [], userLocation: userLocationRef.current, radiusIndex, offset, limit: PAGE_SIZE })
       const deduped = batch.filter(b => !allItems.some(a => a.id === b.id))
       allItems = [...allItems, ...deduped]
       if (deduped.length < PAGE_SIZE) {
@@ -150,15 +167,18 @@ export default function HomeFeed({ isActive, user, friendIds, userLocation, onSp
     radiusIndexRef.current = radiusIndex
 
     const userIds = [...new Set(allItems.map(i => i.userId).filter(Boolean))]
-    const [profileMap, friendshipMap] = await Promise.all([
+    const spotIds = [...new Set(allItems.map(i => i.spot?.id).filter(Boolean))]
+    const [profileMap, friendshipMap, likesMap] = await Promise.all([
       fetchProfiles(userIds),
       user ? fetchFriendships(user.id, userIds.filter(id => id !== user.id)) : Promise.resolve({}),
+      fetchSpotLikes(spotIds, user?.id),
     ])
 
     if (reset) {
       setItems(allItems)
       setProfiles(profileMap)
       setFriendships(friendshipMap)
+      setSpotLikes(likesMap)
     } else {
       setItems(prev => {
         const merged = [...prev, ...allItems.filter(b => !prev.some(a => a.id === b.id))]
@@ -166,12 +186,28 @@ export default function HomeFeed({ isActive, user, friendIds, userLocation, onSp
       })
       setProfiles(prev => ({ ...prev, ...profileMap }))
       setFriendships(prev => ({ ...prev, ...friendshipMap }))
+      setSpotLikes(prev => ({ ...prev, ...likesMap }))
     }
 
     setHasMore(radiusIndex < RADII.length || offset > 0)
     setLoading(false)
     setLoadingMore(false)
-  }, [friendIds, userLocation, user?.id])
+  }, [friendIds, user?.id])
+
+  const handleFeedLike = async (e, spotId) => {
+    e.stopPropagation()
+    if (!user) { onGoProfile?.(); return }
+    const current = spotLikes[spotId] ?? { count: 0, likedByMe: false }
+    const liking = !current.likedByMe
+    setSpotLikes(prev => ({ ...prev, [spotId]: { count: liking ? current.count + 1 : current.count - 1, likedByMe: liking } }))
+    if (liking) {
+      const { error } = await supabase.from('spot_likes').insert({ spot_id: spotId, user_id: user.id })
+      if (error) setSpotLikes(prev => ({ ...prev, [spotId]: current }))
+    } else {
+      const { error } = await supabase.from('spot_likes').delete().eq('spot_id', spotId).eq('user_id', user.id)
+      if (error) setSpotLikes(prev => ({ ...prev, [spotId]: current }))
+    }
+  }
 
   useEffect(() => {
     if (isActive) load(true)
@@ -180,7 +216,7 @@ export default function HomeFeed({ isActive, user, friendIds, userLocation, onSp
   if (!isPreviewOn()) return null
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, background: '#F5EEE6', overflow: 'hidden' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, background: '#FDF8F0', overflow: 'hidden' }}>
       <Navbar onAddSpot={onAddSpot} onSearch={onSearch} />
       <div className="scroll-area" style={{ padding: '12px 12px 0' }}>
         {!user && (
@@ -284,19 +320,21 @@ export default function HomeFeed({ isActive, user, friendIds, userLocation, onSp
                         </div>
                       )}
                     </div>
-                    <div style={{ display: 'flex', gap: 14, flexShrink: 0, alignItems: 'center' }}>
-                      {/* Like icon — tapping opens spot */}
-                      <div
-                        onClick={() => sp && onSpotClick?.(sp)}
-                        style={{ display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}
+                    <div style={{ display: 'flex', gap: 8, flexShrink: 0, alignItems: 'center' }}>
+                      {/* Like button — likes/unlikes the spot */}
+                      <button
+                        type="button"
+                        onClick={(e) => sp && handleFeedLike(e, sp.id)}
+                        style={{ display: 'flex', alignItems: 'center', gap: 4, background: 'none', border: 'none', padding: 0, cursor: 'pointer', touchAction: 'manipulation' }}
                       >
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill={spotLikes[sp?.id]?.likedByMe ? '#d4785a' : 'none'}>
                           <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" stroke="#d4785a" strokeWidth="1.6" strokeLinejoin="round" />
                         </svg>
-                      </div>
+                        <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-primary)', fontVariantNumeric: 'tabular-nums' }}>{spotLikes[sp?.id]?.count ?? 0}</span>
+                      </button>
                       {/* Comment icon — opens spot at comments */}
                       <div
-                        onClick={() => sp && onSpotClick?.(sp, { scrollToComments: true })}
+                        onClick={(e) => { e.stopPropagation(); sp && onSpotClick?.(sp, { scrollToComments: true }) }}
                         style={{ display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}
                       >
                         <svg width="20" height="20" viewBox="0 0 24 24" fill="none">

@@ -424,17 +424,17 @@ const ClipsSection = forwardRef(function ClipsSection({ spotId, user, onGoProfil
                   {preview ? (
                     <div style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '6px 2px 2px' }}>
                       {clip.title && <div style={{ flex: 1, fontSize: 10, fontWeight: 700, color: '#2a1e14', fontFamily: 'Barlow, sans-serif', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{clip.title}</div>}
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
                         {(counts.likes > 0) && (
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                             <svg width="10" height="10" viewBox="0 0 24 24" fill="#d4785a"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" /></svg>
-                            <span style={{ fontSize: 9, fontWeight: 700, color: '#2a1e14', fontFamily: 'Barlow, sans-serif' }}>{counts.likes}</span>
+                            <span style={{ fontSize: 9, fontWeight: 700, color: '#2a1e14', fontFamily: 'Barlow, sans-serif', fontVariantNumeric: 'tabular-nums' }}>{counts.likes}</span>
                           </div>
                         )}
                         {(counts.comments > 0) && (
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                             <svg width="10" height="10" viewBox="0 0 24 24" fill="none"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" stroke="#3D4454" strokeWidth="1.8" strokeLinejoin="round" /></svg>
-                            <span style={{ fontSize: 9, fontWeight: 700, color: '#2a1e14', fontFamily: 'Barlow, sans-serif' }}>{counts.comments}</span>
+                            <span style={{ fontSize: 9, fontWeight: 700, color: '#2a1e14', fontFamily: 'Barlow, sans-serif', fontVariantNumeric: 'tabular-nums' }}>{counts.comments}</span>
                           </div>
                         )}
                       </div>
@@ -794,20 +794,20 @@ const ClipsSection = forwardRef(function ClipsSection({ spotId, user, onGoProfil
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               {activeClip.title && <div style={{ flex: 1, fontSize: 15, fontWeight: 700, color: '#fff', lineHeight: 1.3 }}>{activeClip.title}</div>}
-              <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexShrink: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
                 {/* Heart */}
                 {clipLikesAvailable && (
-                  <div onClick={handleClipLike} style={{ display: 'flex', alignItems: 'center', gap: 5, cursor: 'pointer' }}>
+                  <div onClick={handleClipLike} style={{ display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}>
                     <svg width="22" height="22" viewBox="0 0 24 24" fill={clipLikedByMe ? '#d4785a' : 'none'}>
                       <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" stroke="#d4785a" strokeWidth="1.6" />
                     </svg>
-                    <span style={{ fontSize: 13, fontWeight: 700, color: '#fff', minWidth: 24, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{clipLikeCount > 0 ? clipLikeCount : ''}</span>
+                    <span style={{ fontSize: 13, fontWeight: 700, color: '#fff', fontVariantNumeric: 'tabular-nums' }}>{clipLikeCount > 0 ? clipLikeCount : ''}</span>
                   </div>
                 )}
                 {/* Comment bubble */}
                 <div
                   onClick={() => setShowCommentSheet(true)}
-                  style={{ display: 'flex', alignItems: 'center', gap: 5, cursor: 'pointer' }}
+                  style={{ display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}
                 >
                   <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
                     <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" stroke="rgba(255,255,255,0.7)" strokeWidth="1.6" strokeLinejoin="round" />
