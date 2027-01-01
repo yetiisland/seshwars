@@ -24,15 +24,25 @@ function relativeTime(ts) {
   return `${Math.floor(diff / 2592000)}mo ago`
 }
 
-function cityStateFromAddress(address) {
+const US_STATES = ['Alabama','Alaska','Arizona','Arkansas','California','Colorado','Connecticut','Delaware','Florida','Georgia','Hawaii','Idaho','Illinois','Indiana','Iowa','Kansas','Kentucky','Louisiana','Maine','Maryland','Massachusetts','Michigan','Minnesota','Mississippi','Missouri','Montana','Nebraska','Nevada','New Hampshire','New Jersey','New Mexico','New York','North Carolina','North Dakota','Ohio','Oklahoma','Oregon','Pennsylvania','Rhode Island','South Carolina','South Dakota','Tennessee','Texas','Utah','Vermont','Virginia','Washington','West Virginia','Wisconsin','Wyoming','District of Columbia']
+
+function formatCityState(address) {
   if (!address) return null
-  const parts = address.split(',')
-  if (parts.length < 2) return null
-  const city = parts[parts.length - 2]?.trim()
-  const stateZip = parts[parts.length - 1]?.trim()
-  const state = stateZip?.replace(/\s+\d{5}(-\d{4})?$/, '').trim()
-  if (!city) return null
-  return state ? `${city}, ${state}` : city
+  const parts = address.split(',').map(p => p.trim()).filter(p => p && !/^united states$/i.test(p))
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const seg = parts[i]
+    const state = US_STATES.find(s => seg === s || seg.startsWith(s + ' '))
+    if (state) {
+      if (i > 0) return `${parts[i - 1]}, ${state}`
+      return state
+    }
+  }
+  if (parts.length >= 2) {
+    const state = parts[parts.length - 1].replace(/\s+\d{5}(-\d{4})?$/, '').trim()
+    const city = parts[parts.length - 2]
+    return state ? `${city}, ${state}` : city
+  }
+  return parts[0] || null
 }
 
 function OdometerWheel({ digit, duration, animationKey }) {
@@ -193,7 +203,7 @@ async function loadActivities({ friendIds, userLocation, radiusIndex, offset, li
 
   const [spotsRes, reviewsRes, photosRes, clipsRes] = await Promise.all([
     baseSpotFilter.order('created_at', { ascending: false }).range(offset, offset + limit * 2),
-    supabase.from('spot_reviews').select('id,spot_id,user_id,rating,created_at,spots!inner(id,slug,title,photos,cover_crop,latitude,longitude,address,added_by,visibility,moderation_status)').eq('spots.visibility', 'public').eq('spots.moderation_status', 'approved').order('created_at', { ascending: false }).range(offset, offset + limit * 2),
+    supabase.from('spot_reviews').select('id,spot_id,user_id,rating,comment,created_at,spots!inner(id,slug,title,photos,cover_crop,latitude,longitude,address,added_by,visibility,moderation_status)').eq('spots.visibility', 'public').eq('spots.moderation_status', 'approved').order('created_at', { ascending: false }).range(offset, offset + limit * 2),
     supabase.from('spot_community_photos').select('id,spot_id,user_id,photo_url,created_at,spots!inner(id,slug,title,photos,cover_crop,latitude,longitude,address,added_by,visibility,moderation_status)').eq('spots.visibility', 'public').eq('spots.moderation_status', 'approved').eq('moderation_status', 'approved').order('created_at', { ascending: false }).range(offset, offset + limit * 2),
     supabase.from('spot_clips').select('id,spot_id,user_id,thumbnail_url,url,created_at,spots!inner(id,slug,title,photos,cover_crop,latitude,longitude,address,added_by,visibility,moderation_status)').eq('spots.visibility', 'public').eq('spots.moderation_status', 'approved').or('moderation_status.eq.approved,moderation_status.is.null').order('created_at', { ascending: false }).range(offset, offset + limit * 2),
   ])
@@ -206,7 +216,7 @@ async function loadActivities({ friendIds, userLocation, radiusIndex, offset, li
   for (const r of (reviewsRes.data || [])) {
     const sp = r.spots
     if (!sp) continue
-    items.push({ type: 'review', id: `review-${r.id}`, userId: r.user_id, spot: sp, createdAt: r.created_at, action: `rated ${r.rating} ${r.rating === 1 ? 'star' : 'stars'}`, photo: sp.photos?.[0] })
+    items.push({ type: 'review', id: `review-${r.id}`, userId: r.user_id, spot: sp, createdAt: r.created_at, action: `rated ${r.rating} ${r.rating === 1 ? 'star' : 'stars'}`, comment: r.comment })
   }
   for (const p of (photosRes.data || [])) {
     const sp = p.spots
@@ -253,9 +263,18 @@ export default function HomeFeed({ isActive, user, friendIds, userLocation, onSp
 
   useEffect(() => {
     if (cachedSpotCount !== null) { setSpotCount(cachedSpotCount); return }
-    supabase.from('spots').select('*', { count: 'exact', head: true })
-      .eq('visibility', 'public').eq('moderation_status', 'approved')
-      .then(({ count }) => { cachedSpotCount = count ?? 0; setSpotCount(cachedSpotCount) })
+    supabase.rpc('spot_total_count')
+      .then(({ data, error }) => {
+        if (error) {
+          console.warn('[HomeFeed] spot_total_count rpc failed, falling back:', error.message)
+          supabase.from('spots').select('*', { count: 'exact', head: true })
+            .eq('visibility', 'public').eq('moderation_status', 'approved')
+            .then(({ count }) => { cachedSpotCount = count ?? 0; setSpotCount(cachedSpotCount) })
+          return
+        }
+        cachedSpotCount = data ?? 0
+        setSpotCount(cachedSpotCount)
+      })
   }, [])
 
   const load = useCallback(async (reset = false) => {
@@ -342,28 +361,39 @@ export default function HomeFeed({ isActive, user, friendIds, userLocation, onSp
 
         {/* ── Spot counter card ── */}
         <SpotCounterCard count={spotCount ?? 0} animationKey={animationKey} />
-        <div style={{ fontSize: 14, color: '#cdbfb2', textAlign: 'center', padding: '12px 16px 0', lineHeight: 1.5 }}>
-          Street spots and skateparks, dropped by skaters.
-        </div>
 
-        {/* ── FIND SKATE SPOTS button ── */}
-        <div style={{ padding: '16px 16px 0' }}>
+        {/* ── Two buttons ── */}
+        <div style={{ padding: '12px 16px 0', display: 'flex', gap: 8 }}>
           <button
             type="button"
             onClick={() => onSpotsTab?.()}
             style={{
-              width: '100%', height: 56, background: '#d4785a', color: '#FDF8F0',
-              border: 'none', borderRadius: 14, cursor: 'pointer',
-              fontWeight: 800, fontSize: 16, letterSpacing: '0.14em', textTransform: 'uppercase',
-              display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10,
-              touchAction: 'manipulation',
+              flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
+              padding: '8px 10px', borderRadius: 4, background: '#d4785a', border: 'none', color: '#fff',
+              fontFamily: "'Barlow', sans-serif", fontSize: 11, fontWeight: 700, letterSpacing: '1px',
+              textTransform: 'uppercase', cursor: 'pointer', touchAction: 'manipulation',
             }}
           >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z" fill="#FDF8F0" />
-              <circle cx="12" cy="9" r="2.5" fill="#d4785a" />
+            <svg width="11" height="13" viewBox="0 0 12 14" fill="none" aria-hidden="true">
+              <path d="M6 1C3.79 1 2 2.79 2 5c0 3 4 8 4 8s4-5 4-8c0-2.21-1.79-4-4-4z" fill="#fff" />
+              <circle cx="6" cy="5" r="1.5" fill="#d4785a" />
             </svg>
             Find Skate Spots
+          </button>
+          <button
+            type="button"
+            onClick={() => onAddSpot?.()}
+            style={{
+              flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
+              padding: '8px 10px', borderRadius: 4, background: 'transparent', border: '2px solid #d4785a', color: '#d4785a',
+              fontFamily: "'Barlow', sans-serif", fontSize: 11, fontWeight: 700, letterSpacing: '1px',
+              textTransform: 'uppercase', cursor: 'pointer', touchAction: 'manipulation',
+            }}
+          >
+            <svg width="11" height="11" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+              <path d="M7 1v12M1 7h12" stroke="#d4785a" strokeWidth="2" strokeLinecap="round" />
+            </svg>
+            Drop a Spot
           </button>
         </div>
 
@@ -398,160 +428,35 @@ export default function HomeFeed({ isActive, user, friendIds, userLocation, onSp
               {items.map(item => {
                 const profile = profiles[item.userId]
                 const sp = item.spot
-                const isFriend = friendIds instanceof Set ? friendIds.has(item.userId) : friendIds?.includes?.(item.userId)
                 const friendship = friendships[item.userId] ?? null
                 const isSelf = user?.id === item.userId
+                const spotPhotos = sp?.photos || []
+                const photoCount = spotPhotos.length
+                const cityState = formatCityState(sp?.address)
+                const isClip = item.type === 'clip'
+                const satelliteUrl = !isClip && photoCount === 0 && sp?.latitude && sp?.longitude
+                  ? buildStaticMapUrl(sp.longitude, sp.latitude, 400, 200)
+                  : null
 
-                if (item.type === 'spot') {
-                  const photos = sp?.photos || []
-                  const photoCount = photos.length
-                  const cityState = cityStateFromAddress(sp?.address)
-                  const satelliteUrl = photoCount === 0 && sp?.latitude && sp?.longitude
-                    ? buildStaticMapUrl(sp.longitude, sp.latitude, 400, 200)
-                    : null
-
-                  return (
-                    <div
-                      key={item.id}
-                      style={{ background: '#fff', border: '1px solid #EFE3D6', borderRadius: 20, overflow: 'hidden', marginBottom: 16 }}
-                    >
-                      {/* Top row */}
-                      <div style={{ padding: '10px 10px 10px 12px', display: 'flex', alignItems: 'center', gap: 10 }}>
-                        <div
-                          style={{ cursor: item.userId ? 'pointer' : 'default', flexShrink: 0 }}
-                          onClick={() => item.userId && onGoProfile?.({ id: item.userId, username: profile?.username, avatar_url: profile?.avatar_url })}
-                        >
-                          <InitialsAvatar
-                            avatarUrl={profile?.avatar_url}
-                            initials={(profile?.first_name || profile?.username || '?')[0]?.toUpperCase()}
-                            size={34}
-                            bg="#d4785a"
-                          />
-                        </div>
-                        <div
-                          style={{ flex: 1, minWidth: 0, cursor: item.userId ? 'pointer' : 'default' }}
-                          onClick={() => item.userId && onGoProfile?.({ id: item.userId, username: profile?.username, avatar_url: profile?.avatar_url })}
-                        >
-                          <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary)', lineHeight: 1.2 }}>
-                            @{profile?.username || profile?.first_name || 'someone'}
-                          </div>
-                          <div style={{ fontSize: 12.5, color: '#6f6259' }}>
-                            added a spot · {relativeTime(item.createdAt)}
-                          </div>
-                        </div>
-                        {!isSelf && item.userId && user && (
-                          <div onClick={e => e.stopPropagation()} style={{ flexShrink: 0, height: 36, display: 'flex', alignItems: 'center' }}>
-                            <AddFriendButton
-                              targetUserId={item.userId}
-                              friendshipStatus={friendship?.status ?? null}
-                              isRequester={friendship?.isRequester ?? false}
-                              friendshipId={friendship?.friendshipId ?? null}
-                              onChange={(status, row) => setFriendships(prev => ({
-                                ...prev,
-                                [item.userId]: {
-                                  status,
-                                  friendshipId: row?.id ?? prev[item.userId]?.friendshipId,
-                                  isRequester: row ? row.requester_id === user.id : prev[item.userId]?.isRequester,
-                                },
-                              }))}
-                              labels={{ add: 'Follow', accept: 'Follow Back', pending: 'Requested', accepted: 'Friends' }}
-                            />
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Photo section — 200px tall */}
-                      <div
-                        onClick={() => sp && onSpotClick?.(sp)}
-                        style={{ width: '100%', height: 200, overflow: 'hidden', cursor: sp ? 'pointer' : 'default', background: '#E8DDD0', position: 'relative' }}
-                      >
-                        {photoCount === 0 && satelliteUrl && (
-                          <img src={satelliteUrl} alt="" loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
-                        )}
-                        {photoCount >= 1 && (
-                          <img src={transformImageUrl(photos[0], 700)} alt="" loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
-                        )}
-                        {photoCount >= 2 && (
-                          <div style={{ position: 'absolute', bottom: 10, right: 10, width: 72, height: 72, borderRadius: 12, overflow: 'hidden', border: '2px solid #fff', boxShadow: '0 3px 10px rgba(0,0,0,.3)', flexShrink: 0 }}>
-                            <img src={transformImageUrl(photos[1], 160)} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
-                            <div style={{ position: 'absolute', inset: 0, background: 'rgba(34,28,24,.55)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                              <span style={{ color: '#FDF8F0', fontSize: 20, fontWeight: 800, lineHeight: 1 }}>+{photoCount - 1}</span>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Bottom row */}
-                      <div style={{ padding: '12px 14px 14px', display: 'flex', alignItems: 'flex-start', gap: 8 }}>
-                        <div
-                          style={{ flex: 1, minWidth: 0, cursor: sp ? 'pointer' : 'default' }}
-                          onClick={() => sp && onSpotClick?.(sp)}
-                        >
-                          <div style={{ fontSize: 18, fontWeight: 800, color: 'var(--text-primary)', lineHeight: 1.2 }}>
-                            {sp?.title}
-                          </div>
-                          {cityState && (
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 4 }}>
-                              <svg width="12" height="14" viewBox="0 0 12 14" fill="none" aria-hidden="true">
-                                <path d="M6 1C3.79 1 2 2.79 2 5c0 3 4 8 4 8s4-5 4-8c0-2.21-1.79-4-4-4z" fill="#d4785a" />
-                                <circle cx="6" cy="5" r="1.5" fill="#FDF8F0" />
-                              </svg>
-                              <span style={{ fontSize: 14, fontWeight: 600, color: '#6f6259' }}>{cityState}</span>
-                            </div>
-                          )}
-                        </div>
-                        <div style={{ display: 'flex', gap: 8, flexShrink: 0, alignItems: 'flex-start', paddingTop: 2 }}>
-                          <button
-                            type="button"
-                            onClick={(e) => sp && handleFeedLike(e, sp.id)}
-                            style={{ display: 'flex', alignItems: 'center', gap: 4, background: 'none', border: 'none', padding: '10px', margin: '-10px', cursor: 'pointer', touchAction: 'manipulation' }}
-                          >
-                            <svg width="24" height="24" viewBox="0 0 24 24" fill={spotLikes[sp?.id]?.likedByMe ? '#d4785a' : 'none'}>
-                              <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" stroke="#d4785a" strokeWidth="1.6" strokeLinejoin="round" />
-                            </svg>
-                            <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)', fontVariantNumeric: 'tabular-nums', minWidth: 14 }}>{spotLikes[sp?.id]?.count ?? 0}</span>
-                          </button>
-                          <div
-                            onClick={(e) => { e.stopPropagation(); sp && onSpotClick?.(sp, { scrollToComments: true }) }}
-                            style={{ display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer', padding: '10px', margin: '-10px' }}
-                          >
-                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-                              <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" stroke="#3D4454" strokeWidth="1.6" strokeLinejoin="round" />
-                            </svg>
-                            <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)', fontVariantNumeric: 'tabular-nums', minWidth: 14 }}>{commentCounts[sp?.id] ?? 0}</span>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  )
-                }
-
-                // Non-spot items (reviews, photos, clips) — existing card style
-                const thumb = item.photo || sp?.photos?.[0]
                 return (
-                  <div
-                    key={item.id}
-                    style={{ background: '#fff', borderRadius: 10, overflow: 'hidden', marginBottom: 16 }}
-                  >
-                    <div
-                      style={{ padding: '10px 12px 8px', display: 'flex', alignItems: 'center', gap: 8, cursor: item.userId ? 'pointer' : 'default' }}
-                      onClick={() => item.userId && onGoProfile?.({ id: item.userId, username: profile?.username, avatar_url: profile?.avatar_url })}
-                    >
-                      <InitialsAvatar
-                        avatarUrl={profile?.avatar_url}
-                        initials={(profile?.first_name || profile?.username || '?')[0]?.toUpperCase()}
-                        size={32}
-                        bg="#d4785a"
-                      />
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-primary)' }}>
+                  <div key={item.id} style={{ background: '#fff', border: '1px solid #EFE3D6', borderRadius: 20, overflow: 'hidden', marginBottom: 16 }}>
+                    {/* Top row */}
+                    <div style={{ padding: '10px 10px 10px 12px', display: 'flex', alignItems: 'center', gap: 10 }}>
+                      <div style={{ cursor: item.userId ? 'pointer' : 'default', flexShrink: 0 }}
+                        onClick={() => item.userId && onGoProfile?.({ id: item.userId, username: profile?.username, avatar_url: profile?.avatar_url })}>
+                        <InitialsAvatar avatarUrl={profile?.avatar_url} initials={(profile?.first_name || profile?.username || '?')[0]?.toUpperCase()} size={34} bg="#d4785a" />
+                      </div>
+                      <div style={{ flex: 1, minWidth: 0, cursor: item.userId ? 'pointer' : 'default' }}
+                        onClick={() => item.userId && onGoProfile?.({ id: item.userId, username: profile?.username, avatar_url: profile?.avatar_url })}>
+                        <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary)', lineHeight: 1.2 }}>
                           @{profile?.username || profile?.first_name || 'someone'}
-                        </span>
-                        <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}> {item.action}</span>
-                        <span style={{ fontSize: 11, color: 'var(--text-muted)', marginLeft: 6 }}>{relativeTime(item.createdAt)}</span>
+                        </div>
+                        <div style={{ fontSize: 12.5, color: '#6f6259' }}>
+                          {item.action} · {relativeTime(item.createdAt)}
+                        </div>
                       </div>
                       {!isSelf && item.userId && user && (
-                        <div onClick={e => e.stopPropagation()}>
+                        <div onClick={e => e.stopPropagation()} style={{ flexShrink: 0, height: 36, display: 'flex', alignItems: 'center' }}>
                           <AddFriendButton
                             targetUserId={item.userId}
                             friendshipStatus={friendship?.status ?? null}
@@ -570,44 +475,71 @@ export default function HomeFeed({ isActive, user, friendIds, userLocation, onSp
                         </div>
                       )}
                     </div>
-                    {thumb && (
-                      <div
-                        onClick={() => sp && onSpotClick?.(sp)}
-                        style={{ width: '100%', aspectRatio: '4/3', background: '#E8DDD0', overflow: 'hidden', cursor: 'pointer' }}
-                      >
-                        <img src={transformImageUrl(thumb, 800)} alt="" loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+
+                    {/* Photo area */}
+                    <div onClick={() => sp && onSpotClick?.(sp)} style={{ width: '100%', height: 200, overflow: 'hidden', cursor: sp ? 'pointer' : 'default', background: '#E8DDD0', position: 'relative' }}>
+                      {isClip ? (
+                        <>
+                          {item.photo && <img src={transformImageUrl(item.photo, 700)} alt="" loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />}
+                          <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                            <div style={{ width: 48, height: 48, borderRadius: '50%', background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                              <svg width="20" height="20" viewBox="0 0 24 24" fill="#fff"><path d="M8 5v14l11-7z" /></svg>
+                            </div>
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          {photoCount === 0 && satelliteUrl && <img src={satelliteUrl} alt="" loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />}
+                          {photoCount >= 1 && <img src={transformImageUrl(spotPhotos[0], 700)} alt="" loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />}
+                          {photoCount >= 2 && (
+                            <div style={{ position: 'absolute', bottom: 10, right: 10, width: 72, height: 72, borderRadius: 12, overflow: 'hidden', border: '2px solid #fff', boxShadow: '0 3px 10px rgba(0,0,0,.3)' }}>
+                              <img src={transformImageUrl(spotPhotos[1], 160)} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                              <div style={{ position: 'absolute', inset: 0, background: 'rgba(34,28,24,.55)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                                <span style={{ color: '#FDF8F0', fontSize: 20, fontWeight: 800, lineHeight: 1 }}>+{photoCount - 1}</span>
+                              </div>
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </div>
+
+                    {/* Review text row */}
+                    {item.comment && (
+                      <div style={{ padding: '10px 14px 0', fontSize: 15, color: 'var(--text-primary)', lineHeight: 1.4, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                        {item.comment}
                       </div>
                     )}
-                    <div style={{ padding: '8px 12px 12px', display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <div
-                        style={{ flex: 1, minWidth: 0, cursor: sp ? 'pointer' : 'default' }}
-                        onClick={() => sp && onSpotClick?.(sp)}
-                      >
-                        <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-primary)', lineHeight: 1.3 }}>{sp?.title}</div>
-                        {sp?.address && (
-                          <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700, marginTop: 2 }}>
-                            {cityStateFromAddress(sp.address)}
+
+                    {/* Bottom row */}
+                    <div style={{ padding: '12px 14px 14px', display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+                      <div style={{ flex: 1, minWidth: 0, cursor: sp ? 'pointer' : 'default' }} onClick={() => sp && onSpotClick?.(sp)}>
+                        <div style={{ fontSize: 18, fontWeight: 800, color: '#2a1f18', lineHeight: 1.2 }}>
+                          {sp?.title}
+                        </div>
+                        {cityState && (
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 4 }}>
+                            <svg width="12" height="14" viewBox="0 0 12 14" fill="none" aria-hidden="true">
+                              <path d="M6 1C3.79 1 2 2.79 2 5c0 3 4 8 4 8s4-5 4-8c0-2.21-1.79-4-4-4z" fill="#d4785a" />
+                              <circle cx="6" cy="5" r="1.5" fill="#FDF8F0" />
+                            </svg>
+                            <span style={{ fontSize: 14, fontWeight: 600, color: '#6f6259' }}>{cityState}</span>
                           </div>
                         )}
                       </div>
-                      <div style={{ display: 'flex', gap: 8, flexShrink: 0, alignItems: 'center' }}>
-                        <button
-                          type="button"
-                          onClick={(e) => sp && handleFeedLike(e, sp.id)}
-                          style={{ display: 'flex', alignItems: 'center', gap: 4, background: 'none', border: 'none', padding: 0, cursor: 'pointer', touchAction: 'manipulation' }}
-                        >
-                          <svg width="20" height="20" viewBox="0 0 24 24" fill={spotLikes[sp?.id]?.likedByMe ? '#d4785a' : 'none'}>
+                      <div style={{ display: 'flex', gap: 8, flexShrink: 0, alignItems: 'flex-start', paddingTop: 2 }}>
+                        <button type="button" onClick={(e) => sp && handleFeedLike(e, sp.id)}
+                          style={{ display: 'flex', alignItems: 'center', gap: 4, background: 'none', border: 'none', padding: '10px', margin: '-10px', cursor: 'pointer', touchAction: 'manipulation' }}>
+                          <svg width="24" height="24" viewBox="0 0 24 24" fill={spotLikes[sp?.id]?.likedByMe ? '#d4785a' : 'none'}>
                             <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" stroke="#d4785a" strokeWidth="1.6" strokeLinejoin="round" />
                           </svg>
-                          <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-primary)', fontVariantNumeric: 'tabular-nums' }}>{spotLikes[sp?.id]?.count ?? 0}</span>
+                          <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)', fontVariantNumeric: 'tabular-nums', minWidth: 14 }}>{spotLikes[sp?.id]?.count ?? 0}</span>
                         </button>
-                        <div
-                          onClick={(e) => { e.stopPropagation(); sp && onSpotClick?.(sp, { scrollToComments: true }) }}
-                          style={{ display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}
-                        >
-                          <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                        <div onClick={(e) => { e.stopPropagation(); sp && onSpotClick?.(sp, { scrollToComments: true }) }}
+                          style={{ display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer', padding: '10px', margin: '-10px' }}>
+                          <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
                             <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" stroke="#3D4454" strokeWidth="1.6" strokeLinejoin="round" />
                           </svg>
+                          <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)', fontVariantNumeric: 'tabular-nums', minWidth: 14 }}>{commentCounts[sp?.id] ?? 0}</span>
                         </div>
                       </div>
                     </div>

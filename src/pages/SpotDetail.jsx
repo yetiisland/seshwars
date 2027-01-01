@@ -37,7 +37,6 @@ import { LAYERS } from '../lib/layers'
 import { buildStaticMapUrl, clampStaticMapDimension, STATIC_MAP_ZOOM } from '../lib/staticMap'
 import { coverCropStyle } from '../lib/coverCrop'
 import { PIN_ANCHOR } from '../lib/pinConfig'
-import CommunityPhotoModal from '../components/CommunityPhotoModal'
 import { dbg } from '../lib/debugLog'
 
 const MAPBOX_TOKEN = import.meta.env.VITE_MAPBOX_TOKEN
@@ -167,7 +166,8 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
   // ── Community photos ──────────────────────────────────────────
   const [communityPhotos, setCommunityPhotos] = useState([])
   const [communityPhotosAvailable, setCommunityPhotosAvailable] = useState(false)
-  const [addPhotoFiles, setAddPhotoFiles] = useState(null)
+  const [addPhotoUploading, setAddPhotoUploading] = useState(false)
+  const [addPhotoProgress, setAddPhotoProgress] = useState('')
   const [communityPhotoToast, setCommunityPhotoToast] = useState('')
   const addPhotoButtonRef = useRef()
 
@@ -494,12 +494,94 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
     dragging.current = false
   }
 
-  const handleAddTileChange = (e) => {
+  const handleAddTileChange = async (e) => {
     const files = Array.from(e.target.files || [])
-    dbg('add_tile_files_selected', { count: files.length, spotId: spot.id })
-    if (!files.length) return
-    setAddPhotoFiles(files)
     e.target.value = ''
+    dbg('add_tile_change', { count: files.length, types: files.map(f => f.type), sizes: files.map(f => f.size), spotId: spot.id })
+    if (!files.length) return
+
+    setAddPhotoUploading(true)
+    const addedUrls = []
+
+    try {
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i]
+        setAddPhotoProgress(`${i + 1} of ${files.length}`)
+        dbg('compress_start', { name: file.name, size: file.size, type: file.type, idx: i })
+
+        let compressed
+        try {
+          compressed = await compressImage(file, 1200)
+          dbg('compress_end', { outSize: compressed.size, idx: i })
+        } catch (err) {
+          dbg('compress_error', { err: err.message, idx: i })
+          setCommunityPhotoToast(err.message || 'Could not process that photo.')
+          setTimeout(() => setCommunityPhotoToast(''), 3000)
+          continue
+        }
+
+        const path = `spots/${Date.now()}-${Math.random().toString(36).slice(2)}.jpg`
+        dbg('storage_upload_start', { path, idx: i })
+        const { error: upErr } = await supabase.storage.from('spot-photos').upload(path, compressed, { contentType: 'image/jpeg' })
+        if (upErr) {
+          dbg('storage_upload_error', { err: upErr.message, idx: i })
+          setCommunityPhotoToast('Upload failed. Try again.')
+          setTimeout(() => setCommunityPhotoToast(''), 3000)
+          continue
+        }
+        const { data: { publicUrl } } = supabase.storage.from('spot-photos').getPublicUrl(path)
+        dbg('storage_upload_end', { url: publicUrl, idx: i })
+
+        dbg('mod_check', { url: publicUrl, idx: i })
+        const { safe } = await checkImageModeration(publicUrl)
+        dbg('mod_result', { safe, idx: i })
+        if (!safe) {
+          await supabase.storage.from('spot-photos').remove([path])
+          setCommunityPhotoToast("This photo wasn't added: content policy")
+          setTimeout(() => setCommunityPhotoToast(''), 3000)
+          continue
+        }
+
+        dbg('insert_start', { spotId: spot.id, idx: i })
+        const { data: insertData, error: dbErr } = await supabase
+          .from('spot_community_photos')
+          .insert({ spot_id: spot.id, user_id: user.id, photo_url: publicUrl, moderation_status: 'approved' })
+          .select().single()
+        dbg('insert_result', { id: insertData?.id, error: dbErr?.message, idx: i })
+        if (dbErr || !insertData) {
+          await supabase.storage.from('spot-photos').remove([path])
+          setCommunityPhotoToast('Could not save your photo. Try again.')
+          setTimeout(() => setCommunityPhotoToast(''), 3000)
+          continue
+        }
+
+        addedUrls.push(publicUrl)
+        setCommunityPhotos(prev => [...prev, { photo_url: publicUrl }])
+      }
+
+      if (addedUrls.length > 0) {
+        if (spot.added_by && spot.added_by !== user.id) {
+          supabase.from('notifications').insert({
+            recipient_id: spot.added_by,
+            actor_id: user.id,
+            spot_id: spot.id,
+            type: 'community_photo',
+          }).then(({ error: nErr }) => {
+            if (nErr) console.warn('[add-photos] notification failed:', nErr.message)
+          })
+        }
+        const msg = addedUrls.length === 1 ? 'Photo added' : `${addedUrls.length} photos added`
+        setCommunityPhotoToast(msg)
+        setTimeout(() => setCommunityPhotoToast(''), 2500)
+      }
+    } catch (err) {
+      dbg('upload_fatal_error', { err: err.message })
+      setCommunityPhotoToast(err.message || 'Something went wrong.')
+      setTimeout(() => setCommunityPhotoToast(''), 3000)
+    }
+
+    setAddPhotoUploading(false)
+    setAddPhotoProgress('')
   }
 
   // ── Lightbox touch (swipe + pinch zoom) ───────────────────────
@@ -1251,21 +1333,34 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
               {showAddTile && (
                 <div
                   ref={addPhotoButtonRef}
-                  style={{ flexShrink: 0, height: 52, aspectRatio: '4 / 3', borderRadius: 6, border: '2px solid #d4785a', background: 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', boxSizing: 'border-box', padding: 0, position: 'relative', overflow: 'hidden', cursor: 'pointer' }}
-                  {...(!user ? { onClick: () => onGoProfile?.() } : {})}
+                  style={{ flexShrink: 0, height: 52, aspectRatio: '4 / 3', borderRadius: 6, border: '2px solid #d4785a', background: 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', boxSizing: 'border-box', padding: 0, position: 'relative', overflow: 'hidden', cursor: addPhotoUploading ? 'default' : 'pointer' }}
+                  {...(!user && !addPhotoUploading ? { onClick: () => onGoProfile?.() } : {})}
                 >
-                  <svg viewBox="0 0 24 24" aria-hidden="true" width="28" height="28" style={{ pointerEvents: 'none' }}>
-                    <circle cx="12" cy="12" r="11" fill="#d4785a" />
-                    <path d="M12 7v10M7 12h10" stroke="#FDF8F0" strokeWidth="2" strokeLinecap="round" />
-                  </svg>
-                  {user && (
-                    <input
-                      type="file"
-                      accept="image/*"
-                      multiple
-                      style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, fontSize: '16px', cursor: 'pointer' }}
-                      onChange={handleAddTileChange}
-                    />
+                  {addPhotoUploading ? (
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2, pointerEvents: 'none' }}>
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                        <path d="M12 2a10 10 0 0 1 10 10" stroke="#d4785a" strokeWidth="2.5" strokeLinecap="round">
+                          <animateTransform attributeName="transform" type="rotate" from="0 12 12" to="360 12 12" dur="0.8s" repeatCount="indefinite" />
+                        </path>
+                      </svg>
+                      {addPhotoProgress && <span style={{ fontSize: 7, fontWeight: 700, color: '#d4785a', lineHeight: 1, textAlign: 'center' }}>{addPhotoProgress}</span>}
+                    </div>
+                  ) : (
+                    <>
+                      <svg viewBox="0 0 24 24" aria-hidden="true" width="28" height="28" style={{ pointerEvents: 'none' }}>
+                        <circle cx="12" cy="12" r="11" fill="#d4785a" />
+                        <path d="M12 7v10M7 12h10" stroke="#FDF8F0" strokeWidth="2" strokeLinecap="round" />
+                      </svg>
+                      {user && (
+                        <input
+                          type="file"
+                          accept="image/*"
+                          multiple
+                          style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, fontSize: '16px', cursor: 'pointer' }}
+                          onChange={handleAddTileChange}
+                        />
+                      )}
+                    </>
                   )}
                 </div>
               )}
@@ -1990,21 +2085,6 @@ const SpotDetail = forwardRef(function SpotDetail({ spot, saved, onSavePress, on
           {creditError}
         </div>,
         document.body
-      )}
-      {addPhotoFiles !== null && communityPhotosAvailable && user && (
-        <CommunityPhotoModal
-          spot={spot}
-          user={user}
-          isAdmin={isAdmin}
-          initialFiles={addPhotoFiles}
-          onAdded={(urls) => {
-            setCommunityPhotos(prev => [...prev, ...urls.map(photo_url => ({ photo_url }))])
-            setAddPhotoFiles(null)
-            setCommunityPhotoToast(`${urls.length === 1 ? 'Photo' : `${urls.length} photos`} added!`)
-            setTimeout(() => setCommunityPhotoToast(''), 2500)
-          }}
-          onClose={() => setAddPhotoFiles(null)}
-        />
       )}
       {communityPhotoToast ? (
         <div style={{ position: 'fixed', bottom: 'calc(100px + env(safe-area-inset-bottom))', left: '50%', transform: 'translateX(-50%)', zIndex: LAYERS.TOAST, background: '#3D4454', color: '#FDF8F0', borderRadius: 8, padding: '10px 18px', fontSize: 12, fontWeight: 700, whiteSpace: 'nowrap', pointerEvents: 'none' }}>
